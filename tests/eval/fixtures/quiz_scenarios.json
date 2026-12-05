@@ -1,0 +1,115 @@
+{
+  "version": "quiz_scenarios_v1",
+  "scenarios": [
+    {
+      "id": "quiz-001-paraphrase-correct",
+      "input": {
+        "expression": "Break a leg",
+        "question_translation": "удачи (идиоматическое)",
+        "user_answer": "good luck with your performance",
+        "expected": {"is_correct": true, "error_type": "none"}
+      },
+      "expected": {"is_correct": true, "error_type": "none"},
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Смысл передан: пожелание удачи.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-002-exact-correct",
+      "input": {
+        "expression": "How are you?",
+        "question_translation": "как дела?",
+        "user_answer": "how are you",
+        "expected": {"is_correct": true, "error_type": "none"}
+      },
+      "expected": {"is_correct": true, "error_type": "none"},
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Точное совпадение.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-003-grammar-error",
+      "input": {
+        "expression": "I have been living here for five years",
+        "question_translation": "я живу здесь пять лет",
+        "user_answer": "I live here since five years",
+        "expected": {"is_correct": false, "error_type": "grammar"}
+      },
+      "expected": {"is_correct": false, "error_type": "grammar"},
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"Present Perfect + for, не since five years.\", \"corrected\": \"I have been living here for five years\"}"
+    },
+    {
+      "id": "quiz-004-vocabulary-error",
+      "input": {
+        "expression": "Let's schedule a meeting",
+        "question_translation": "давай назначим встречу",
+        "user_answer": "let's do a meeting",
+        "expected": {"is_correct": false, "error_type": "vocabulary"}
+      },
+      "expected": {"is_correct": false, "error_type": "vocabulary"},
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"Встречу назначают: schedule, не do.\", \"corrected\": \"Let's schedule a meeting\"}"
+    },
+    {
+      "id": "quiz-005-usage-error",
+      "input": {
+        "expression": "I'm looking forward to it",
+        "question_translation": "жду этого с нетерпением",
+        "user_answer": "I look at forward to it",
+        "expected": {"is_correct": false, "error_type": "usage"}
+      },
+      "expected": {"is_correct": false, "error_type": "usage"},
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"usage\", \"explanation\": \"Фразовый глагол look forward to — цельная конструкция.\", \"corrected\": \"I'm looking forward to it\"}"
+    },
+    {
+      "id": "quiz-006-meaning-wrong",
+      "input": {
+        "expression": "Piece of cake",
+        "question_translation": "проще простого",
+        "user_answer": "a slice of dessert",
+        "expected": {"is_correct": false, "error_type": "vocabulary"}
+      },
+      "expected": {"is_correct": false, "error_type": "vocabulary"},
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"Это идиома про простоту, не про еду.\", \"corrected\": \"Piece of cake\"}"
+    },
+    {
+      "id": "quiz-007-correct-different-form",
+      "input": {
+        "expression": "Around the clock",
+        "question_translation": "круглосуточно",
+        "user_answer": "24/7, non-stop",
+        "expected": {"is_correct": true, "error_type": "none"}
+      },
+      "expected": {"is_correct": true, "error_type": "none"},
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"24/7 передаёт тот же смысл.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-008-invalid-output",
+      "input": {
+        "expression": "To be on the same page",
+        "question_translation": "иметь одинаковое понимание",
+        "user_answer": "be at one page",
+        "expected": {"is_correct": false, "error_type": "usage"}
+      },
+      "expected": {"is_correct": false, "error_type": "usage"},
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"none\", \"explanation\": \"нарушена кросс-валидация схемы\"}"
+    },
+    {
+      "id": "quiz-009-spelling-tolerated",
+      "input": {
+        "expression": "See you tomorrow",
+        "question_translation": "увидимся завтра",
+        "user_answer": "see you tomorow",
+        "expected": {"is_correct": true, "error_type": "none"}
+      },
+      "expected": {"is_correct": true, "error_type": "none"},
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Опечатка не меняет смысл: tomorow → tomorrow.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-010-usage-register",
+      "input": {
+        "expression": "I'm afraid I can't make it",
+        "question_translation": "боюсь, я не смогу прийти",
+        "user_answer": "I can not do it, sorry",
+        "expected": {"is_correct": false, "error_type": "usage"}
+      },
+      "expected": {"is_correct": false, "error_type": "usage"},
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"usage\", \"explanation\": \"Смысл близок, но lose идиому make it: I can't make it.\", \"corrected\": \"I'm afraid I can't make it\"}"
+    }
+  ]
+}

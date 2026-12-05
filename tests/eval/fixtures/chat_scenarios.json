@@ -1,0 +1,95 @@
+{
+  "version": "chat_scenarios_v1",
+  "scenarios": [
+    {
+      "id": "chat-001-grammar-past",
+      "input": {
+        "user_message": "I go to store yesterday",
+        "expected": {"reply_language": "ru", "has_correction": true}
+      },
+      "expected": {"reply_language": "ru", "has_correction": true},
+      "mock_output": "{\"reply\": \"Почти правильно! Нужное прошедшее время.\", \"correction\": \"I went to the store yesterday\", \"correction_note\": \"yesterday требует Past Simple: went\", \"better_alternative\": \"I popped over to the store yesterday\", \"follow_up_question\": \"Что купили?\"}"
+    },
+    {
+      "id": "chat-002-idiom-request",
+      "input": {
+        "user_message": "How do I say 'удачи' naturally?",
+        "expected": {"reply_language": "ru", "has_correction": false}
+      },
+      "expected": {"reply_language": "ru", "has_correction": false},
+      "mock_output": "{\"reply\": \"Естественно сказать Break a leg — так желают удачи перед выступлением.\", \"follow_up_question\": \"Где хотите применить?\"}"
+    },
+    {
+      "id": "chat-003-correct-answer",
+      "input": {
+        "user_message": "She has been working here since 2020",
+        "expected": {"reply_language": "ru", "has_correction": false}
+      },
+      "expected": {"reply_language": "ru", "has_correction": false},
+      "mock_output": "{\"reply\": \"Отлично! Present Perfect с since использован верно.\", \"better_alternative\": \"She's been here since 2020\"}"
+    },
+    {
+      "id": "chat-004-invalid-model-output",
+      "input": {
+        "user_message": "Tell me something",
+        "expected": {"reply_language": "ru", "has_correction": false}
+      },
+      "expected": {"reply_language": "ru", "has_correction": false},
+      "mock_output": "this is not json at all"
+    },
+    {
+      "id": "chat-005-vocabulary-help",
+      "input": {
+        "user_message": "What does 'to postpone' mean?",
+        "expected": {"reply_language": "ru", "has_correction": false}
+      },
+      "expected": {"reply_language": "ru", "has_correction": false},
+      "mock_output": "{\"reply\": \"To postpone — отложить, перенести на позже. Пример: The meeting was postponed.\"}"
+    },
+    {
+      "id": "chat-006-article-mistake",
+      "input": {
+        "user_message": "I have idea for project",
+        "expected": {"reply_language": "ru", "has_correction": true}
+      },
+      "expected": {"reply_language": "ru", "has_correction": true},
+      "mock_output": "{\"reply\": \"Смысл ясен, но нужны артикли.\", \"correction\": \"I have an idea for a project\", \"correction_note\": \"исчисляемое существительное в единственном числе требует артикля\"}"
+    },
+    {
+      "id": "chat-007-phrase-request",
+      "input": {
+        "user_message": "How to politely decline a meeting?",
+        "expected": {"reply_language": "ru", "has_correction": false}
+      },
+      "expected": {"reply_language": "ru", "has_correction": false},
+      "mock_output": "{\"reply\": \"Вежливо: I'm afraid I can't make it on Tuesday. Can we reschedule?\"}"
+    },
+    {
+      "id": "chat-008-schema-violation",
+      "input": {
+        "user_message": "Correct my sentence: he don't care",
+        "expected": {"reply_language": "ru", "has_correction": true}
+      },
+      "expected": {"reply_language": "ru", "has_correction": true},
+      "mock_output": "{\"reply\": \"\", \"correction\": \"He doesn't care\"}"
+    },
+    {
+      "id": "chat-009-small-talk",
+      "input": {
+        "user_message": "The weather is awful today",
+        "expected": {"reply_language": "ru", "has_correction": false}
+      },
+      "expected": {"reply_language": "ru", "has_correction": false},
+      "mock_output": "{\"reply\": \"Yes, it's been raining all week! Are you used to this weather?\"}"
+    },
+    {
+      "id": "chat-010-word-order",
+      "input": {
+        "user_message": "Why you are learning English?",
+        "expected": {"reply_language": "ru", "has_correction": true}
+      },
+      "expected": {"reply_language": "ru", "has_correction": true},
+      "mock_output": "{\"reply\": \"Порядок слов в вопросе.\", \"correction\": \"Why are you learning English?\", \"correction_note\": \"вопросительное слово + вспомогательный глагол + подлежащее\"}"
+    }
+  ]
+}

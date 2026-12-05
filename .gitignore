@@ -28,3 +28,6 @@ data/
 .idea/
 .vscode/
 .DS_Store
+
+# Evaluation reports (generated artifacts; commit none or curate by hand)
+eval_reports/

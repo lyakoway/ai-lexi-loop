@@ -1,0 +1,83 @@
+{
+  "version": "tts_scenarios_v1",
+  "scenarios": [
+    {
+      "id": "tts-001-en-us-basic",
+      "input": {
+        "text": "Break a leg",
+        "language": "en",
+        "voice": "alloy",
+        "accent": "us",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "d554d44cb46faa1417fac30e5b58b0777bf391470d160c15be51a350bcce412b"
+      }
+    },
+    {
+      "id": "tts-002-en-uk-voice",
+      "input": {
+        "text": "Break a leg",
+        "language": "en",
+        "voice": "onyx",
+        "accent": "uk",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "1771a7d61d533908af57ac5730f7a3d83a9d565960a2660221da2c8c552e5b75"
+      }
+    },
+    {
+      "id": "tts-003-en-us-question",
+      "input": {
+        "text": "How are you?",
+        "language": "en",
+        "voice": "alloy",
+        "accent": "us",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "8613d1063747625f09448a1b74ac34a6416490ce64184dbe782e72ae0643bd64"
+      }
+    },
+    {
+      "id": "tts-004-en-uk-meeting",
+      "input": {
+        "text": "Let's schedule a meeting",
+        "language": "en",
+        "voice": "onyx",
+        "accent": "uk",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "17ffea8dbf229e9167ff08f6a49e05099291753969675dbcd923bcccdd7c149e"
+      }
+    },
+    {
+      "id": "tts-005-es-us-second-language",
+      "input": {
+        "text": "Hola, ¿cómo estás?",
+        "language": "es",
+        "voice": "alloy",
+        "accent": "us",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "849dc301a37f75808f5e7a7e7a373270110eb4f5a347c07c21764af17781be8d"
+      }
+    },
+    {
+      "id": "tts-006-version-bump-new-key",
+      "input": {
+        "text": "Break a leg",
+        "language": "en",
+        "voice": "alloy",
+        "accent": "us",
+        "provider_version": "tts-2"
+      },
+      "expected": {
+        "cache_key": "c334bd053b82f32d66f4522ca7ba96d3819ca197e41f3fa6f308f55352bda939"
+      }
+    }
+  ]
+}

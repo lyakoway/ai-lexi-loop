@@ -411,3 +411,42 @@ LANGUAGE_PROFILES = {
 LLM диагностика недоступна — остаётся ручной выбор уровня. Прогресс при
 смене языка/уровня/тем в `/settings` не сбрасывается: правится только
 `profiles`, история повторений остаётся в плане.
+
+## Evaluation (этап 6.4.8)
+
+Оценка качества LLM-фич на версионируемых фикстурах. Запуск:
+
+```bash
+uv run python scripts/eval_chat.py --limit 3   # быстрый smoke (3 сценария на фичу)
+uv run python scripts/eval_chat.py             # все фикстуры, offline (детерминированные ответы)
+uv run python scripts/eval_chat.py --live      # реальная модель (нужны LLM_* настройки)
+uv run python scripts/eval_chat.py --live --models gpt-4o-mini,gpt-4o
+```
+
+Отчёт пишется в `eval_reports/{timestamp}/report.json` и `report.md`
+(каталог в .gitignore). Каждый отчёт фиксирует версии фикстур, версии
+промптов, git-коммит и seed — воспроизводимо.
+
+**Что меряем:**
+- `valid_response_rate` — доля сценариев, где structured output прошёл
+  схему (offline включает намеренно невалидные ответы модели);
+- `answer_relevance` — chat: rule-based по языку/ожидаемым секциям
+  (offline) или LLM-as-judge (`relevance_v1`, отдельный промпт, в
+  `--live`; модель судьи — `--judge-model`); quiz: точное совпадение
+  `is_correct`/`error_type` с эталоном;
+- P50/P95 latency — по прогону и по накопленной телеметрии
+  `llm_calls`/`tts_calls`;
+- `cost_per_message` — токены × конфиг цен (`app/eval/pricing.py`,
+  приблизительные публичные цены; repair-вызовы не учитываются);
+- recall of due reviews — доля запланированных повторений, доставленных
+  в сессию (на eval-DB, с честным показом лимита батча 20);
+- delayed recall — доля вспомненного с интервалом ≥ N дней по реальным
+  попыткам из `analytics_events`; пока попыток нет — n/a.
+
+**Ограничения (честно):** это baseline на 26 сценариях
+(`tests/eval/fixtures/`, версии `*_scenarios_v1`) — набор расширяется и
+не претендует на «измеренное качество». Offline-режим меряет пайплайн
+(схема/fallback/кэш-ключи), не качество модели. Сравнение моделей
+доступно только в `--live` с двумя моделями; с одной настроенной
+моделью в отчёте честно пишется «comparison unavailable».
+
