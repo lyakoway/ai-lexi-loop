@@ -25,6 +25,10 @@ class Settings(BaseSettings):
         env_file=".env",
         env_file_encoding="utf-8",
         extra="ignore",
+        # An empty value in .env (as in the copy-ready .env.example)
+        # means "not set": the field keeps its default instead of
+        # failing to parse an empty string.
+        env_ignore_empty=True,
     )
 
     environment: Environment = "dev"
