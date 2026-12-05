@@ -31,6 +31,63 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.db.base import Base
 
 
+class ChatIdempotencyKey(Base):
+    """One keyed chat send, visible while it is in flight.
+
+    The ON CONFLICT race makes concurrent duplicates wait for the
+    leader's completion and replay the saved answer instead of paying
+    for a second LLM call. The row is deleted when the send fails
+    before the LLM, so a retry stays a fresh attempt.
+    """
+
+    __tablename__ = "chat_idempotency_keys"
+    __table_args__ = (
+        UniqueConstraint(
+            "user_id",
+            "conversation_id",
+            "client_request_id",
+            name="uq_chat_idempotency_keys_user_conversation_request",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        BigInteger,
+        Identity(always=True),
+        primary_key=True,
+    )
+    user_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    conversation_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("tutor_conversations.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    client_request_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    request_text: Mapped[str] = mapped_column(String(1000), nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(16), server_default="pending", nullable=False
+    )
+    reply_message_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("tutor_messages.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        nullable=False,
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"ChatIdempotencyKey(id={self.id!r}, user_id={self.user_id!r}, "
+            f"status={self.status!r})"
+        )
+
+
 class ChatConstraintNames:
     """Logical constraint names rendered by the metadata naming convention."""
 

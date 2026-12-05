@@ -11,6 +11,7 @@ outside any transaction. Telemetry (``tts_calls``) is written
 best-effort in its own session and never changes the operation result.
 """
 
+import asyncio
 import hashlib
 import logging
 from dataclasses import dataclass
@@ -28,6 +29,12 @@ from app.repositories import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Process-wide single-flight ledger: one synthesis per cache key at a
+# time. DI constructs TtsService per request, so the ledger must live
+# at module level to be shared across concurrent requests.
+_INFLIGHT: dict[str, asyncio.Event] = {}
+_INFLIGHT_LOCK = asyncio.Lock()
 
 
 @dataclass(frozen=True)
@@ -108,11 +115,39 @@ class TtsService:
             provider_version=self._provider.version,
         )
 
+        # Single-flight: one synthesis per key per process. Concurrent
+        # callers wait on the leader's event and then read the cache;
+        # cross-process duplicates are deduplicated at the DB layer
+        # (create_or_get below).
+        while True:
+            async with _INFLIGHT_LOCK:
+                inflight = _INFLIGHT.get(key)
+                if inflight is None:
+                    _INFLIGHT[key] = asyncio.Event()
+                    break
+            await inflight.wait()
+
+        try:
+            return await self._synthesize_after_single_flight(
+                key=key, text=text, voice=voice, accent=accent
+            )
+        finally:
+            async with _INFLIGHT_LOCK:
+                done = _INFLIGHT.pop(key, None)
+            if done is not None:
+                done.set()
+
+    async def _synthesize_after_single_flight(
+        self, *, key: str, text: str, voice: str, accent: str
+    ) -> TtsAudioResult | TtsUnavailable:
+        provider = self._provider
+        if provider is None:
+            return TtsUnavailable(reason="tts_disabled")
         async with session_scope(self._session_factory) as session:
             cached = await TtsAudioRepository(session).get_by_key(key)
             if cached is not None and Path(cached.file_path).is_file():
                 await self._record(
-                    provider=self._provider.name,
+                    provider=provider.name,
                     voice=voice,
                     accent=accent,
                     cache_hit=True,
@@ -126,9 +161,7 @@ class TtsService:
 
         latency_started = utc_now()
         try:
-            audio = await self._provider.synthesize(
-                text=text, voice=voice, accent=accent
-            )
+            audio = await provider.synthesize(text=text, voice=voice, accent=accent)
         except TtsError as error:
             logger.warning(
                 "tts synthesis failed voice=%s accent=%s error_type=%s",
@@ -137,7 +170,7 @@ class TtsService:
                 type(error).__name__,
             )
             await self._record(
-                provider=self._provider.name,
+                provider=provider.name,
                 voice=voice,
                 accent=accent,
                 cache_hit=False,
@@ -153,17 +186,25 @@ class TtsService:
         tmp_path.replace(file_path)
 
         async with session_scope(self._session_factory) as session:
-            row = await TtsAudioRepository(session).create(
+            row, created = await TtsAudioRepository(session).create_or_get(
                 cache_key=key,
                 text=text,
-                provider=self._provider.name,
-                provider_version=self._provider.version,
+                provider=provider.name,
+                provider_version=provider.version,
                 voice=voice,
                 accent=accent,
                 file_path=str(file_path),
             )
+        if not created:
+            # Cross-process duplicate: the winner's row serves the
+            # cache; discard our redundant file (or repair the
+            # winner's, should its file be missing).
+            if not Path(row.file_path).is_file():
+                file_path.replace(row.file_path)
+            elif file_path != Path(row.file_path):
+                file_path.unlink(missing_ok=True)
         await self._record(
-            provider=self._provider.name,
+            provider=provider.name,
             voice=voice,
             accent=accent,
             cache_hit=False,

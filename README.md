@@ -450,3 +450,41 @@ uv run python scripts/eval_chat.py --live --models gpt-4o-mini,gpt-4o
 доступно только в `--live` с двумя моделями; с одной настроенной
 моделью в отчёте честно пишется «comparison unavailable».
 
+## Concurrency & reliability (этап 6.4.9)
+
+**Что гарантируем:**
+- **Один LLM-вызов на ключ.** Конкурентные send с одним `Idempotency-Key`:
+  лидер определяется через `INSERT … ON CONFLICT DO NOTHING` в
+  `chat_idempotency_keys`; остальные ждут завершения (поллинг с backoff,
+  бюджет = claim timeout) и получают сохранённый ответ (`Idempotent-Replay: true`).
+  Падение до LLM освобождает ключ — повтор становится новой попыткой.
+- **Close детерминированно бьёт in-flight send.** `close` сбрасывает claim;
+  `finalize` требует `status='active'` + свой claim — «полузакрытого»
+  состояния нет: либо ответ сохранён и потом диалог закрыт, либо отправитель
+  получает `claim_lost`, а сообщений после закрытия нет.
+- **Fencing.** Украденный по таймауту claim не может ни сохранить пару, ни
+  освободить чужой claim (`WHERE generation_claim_id = …`); воркер получает
+  `claim_lost`.
+- **TTS single-flight.** Один вызов провайдера на кэш-ключ в процессе
+  (in-process ledger + ожидание); между процессами — `ON CONFLICT DO
+  NOTHING` в `tts_audio` с повторным чтением (выигрывает одна строка и файл).
+- **Retry с backoff.** LLM и TTS провайдеры повторяют 5xx/сетевые ошибки в
+  рамках бюджета `timeout × (attempts + 1)`; исчерпание — graceful
+  (`llm_error`/`tts_error`), не 500.
+- **Пул соединений конфигурируем** (`DB_POOL_SIZE=30`, `DB_MAX_OVERFLOW=70`,
+  `DB_POOL_TIMEOUT_SECONDS=30`): 50-параллельный burst держит ~2 соединения
+  на запрос (route + service) и проходит без 500.
+
+**Что НЕ гарантируем (честно):**
+- single-flight TTS — на процесс: при N воркерах uvicorn до N синтезов на
+  ключ (в БД всё равно одна строка);
+- 409/429 у проигравших burst зависит от тайминга (claim держится или уже
+  освобождён); инвариант — «1 победитель, остальные 4xx, ноль 5xx»;
+- rate limit — фиксированное окно (интервал с последней попытки), не скользящее;
+- долгий LLM-вызов дольше claim timeout приведёт к потере ответа
+  (claim_lost) — бюджет заявлен конфигом и проверяется на старте.
+
+Тесты: `tests/integration/test_concurrency.py` — конкурентный send
+(service + API), close-vs-send в обоих порядках, fencing двух воркеров,
+TTS single-flight + DB-backstop, retry «500×2 → успех на 3-м», нагрузка
+50 параллельных (нет 500, rate limit работает, P50/P95 в логах).

@@ -9,9 +9,11 @@ claim. The service owns no long-lived state: conversations and messages
 live in PostgreSQL.
 """
 
+import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Any, Literal
 
 from app.core.config import Settings
@@ -23,6 +25,7 @@ from app.integrations.llm.exceptions import LlmError, LlmOutputFormatError
 from app.integrations.llm.schemas import LlmMessage, LlmRequest
 from app.repositories import AnalyticsRepository, ProfileRepository
 from app.repositories.chat import (
+    ChatIdempotencyKeyRepository,
     TutorConversationRepository,
     TutorMessageRepository,
 )
@@ -35,6 +38,15 @@ logger = logging.getLogger(__name__)
 
 MAX_CHAT_MESSAGE_CHARS = 1000
 MAX_CHAT_MESSAGES_PER_CONVERSATION = 100
+
+#: How many times a keyed request may take over the leader role after
+#: the previous leader released its key (pre-LLM failure).
+_MAX_KEY_ATTEMPTS = 3
+
+#: Poll interval for a follower waiting on the leader's completion
+#: (doubles up to the cap, so a large burst spares the pool).
+_WAIT_POLL_SECONDS = 0.05
+_WAIT_POLL_MAX_SECONDS = 0.25
 
 ChatReason = Literal[
     "profile_not_found",
@@ -133,21 +145,33 @@ class ChatService:
         client_request_id: str | None = None,
         source: EventSource = "telegram",
     ) -> ChatExchange | ChatUnavailable:
-        """Handle one user message; returns the exchange or a typed reason."""
+        """Handle one user message; returns the exchange or a typed reason.
+
+        With an ``Idempotency-Key``, concurrent duplicates of one send
+        are deduplicated: exactly one becomes the leader (one LLM call),
+        the rest wait for the saved answer and replay it.
+        """
         if len(text) > MAX_CHAT_MESSAGE_CHARS:
             return ChatUnavailable(reason="message_too_long")
 
-        # Idempotency replay (owned data only) — before claiming.
+        if not client_request_id:
+            return await self._send_leader(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                text=text,
+                client_request_id=None,
+                source=source,
+                key_id=None,
+            )
+
+        # Pair replay first: answers saved before the key ledger existed
+        # (or by a completed leader) replay here without any claim.
         async with session_scope(self._session_factory) as session:
             message_repo = TutorMessageRepository(session)
-            existing = (
-                await message_repo.get_user_message_by_client_request_id(
-                    user_id=user_id,
-                    conversation_id=conversation_id,
-                    client_request_id=client_request_id,
-                )
-                if client_request_id
-                else None
+            existing = await message_repo.get_user_message_by_client_request_id(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                client_request_id=client_request_id,
             )
             if existing is not None:
                 return await self._resolve_idempotent(
@@ -158,6 +182,127 @@ class ChatService:
                     existing=existing,
                     text=text,
                 )
+
+        deadline = utc_now() + timedelta(
+            seconds=self._settings.chat_claim_timeout_seconds
+        )
+        for _ in range(_MAX_KEY_ATTEMPTS):
+            # Leader election: ON CONFLICT DO NOTHING decides who runs
+            # the LLM call; everyone else waits and replays.
+            async with session_scope(self._session_factory) as session:
+                key_repo = ChatIdempotencyKeyRepository(session)
+                registered = await key_repo.try_register(
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                    client_request_id=client_request_id,
+                    request_text=text,
+                )
+                if registered is None:
+                    record = await key_repo.get(
+                        user_id=user_id,
+                        conversation_id=conversation_id,
+                        client_request_id=client_request_id,
+                    )
+                else:
+                    record = None
+            if registered is not None:
+                return await self._send_leader(
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                    text=text,
+                    client_request_id=client_request_id,
+                    source=source,
+                    key_id=registered.id,
+                )
+            if record is None:
+                # The previous leader released the key (pre-LLM
+                # failure): take over as the new leader.
+                continue
+            if record.request_text != text:
+                return ChatUnavailable(reason="idempotency_conflict")
+            if record.status == "completed":
+                return await self._replay_by_record(user_id, conversation_id, record)
+
+            # Pending: bounded wait for the leader's completion, with
+            # a mild backoff so a large burst does not hammer the pool.
+            poll_seconds = _WAIT_POLL_SECONDS
+            while utc_now() < deadline:
+                await asyncio.sleep(poll_seconds)
+                poll_seconds = min(poll_seconds * 2, _WAIT_POLL_MAX_SECONDS)
+                async with session_scope(self._session_factory) as session:
+                    record = await ChatIdempotencyKeyRepository(session).get(
+                        user_id=user_id,
+                        conversation_id=conversation_id,
+                        client_request_id=client_request_id,
+                    )
+                if record is None:
+                    break  # released → retry as the new leader
+                if record.status == "completed":
+                    return await self._replay_by_record(
+                        user_id, conversation_id, record
+                    )
+            if record is not None and record.status == "pending":
+                return ChatUnavailable(reason="idempotency_pending")
+
+        return ChatUnavailable(reason="idempotency_pending")
+
+    async def _replay_by_record(
+        self,
+        user_id: int,
+        conversation_id: int,
+        record: Any,
+    ) -> ChatExchange | ChatUnavailable:
+        """Rebuild the saved exchange from a completed key record."""
+        async with session_scope(self._session_factory) as session:
+            message_repo = TutorMessageRepository(session)
+            assistant = await message_repo.get_message_for_user(
+                user_id=user_id, message_id=record.reply_message_id
+            )
+            if assistant is None or assistant.in_reply_to_message_id is None:
+                return ChatUnavailable(reason="conversation_not_found")
+            user_message = await message_repo.get_message_for_user(
+                user_id=user_id, message_id=assistant.in_reply_to_message_id
+            )
+            conversation = await TutorConversationRepository(session).get_for_user(
+                user_id=user_id, conversation_id=conversation_id
+            )
+        if assistant is None or user_message is None or conversation is None:
+            return ChatUnavailable(reason="conversation_not_found")
+        logger.info("chat replay user_id=%s conversation=%s", user_id, conversation_id)
+        return ChatExchange(
+            conversation=conversation,
+            user_message=user_message,
+            assistant_message=assistant,
+            reply=ChatReplyOut(reply=assistant.text),
+            closed=conversation.status == "closed",
+            replay=True,
+        )
+
+    async def _send_leader(
+        self,
+        *,
+        user_id: int,
+        conversation_id: int,
+        text: str,
+        client_request_id: str | None,
+        source: EventSource,
+        key_id: int | None,
+    ) -> ChatExchange | ChatUnavailable:
+        """The claim → LLM → finalize flow; the key holder only.
+
+        ``key_id`` is released (deleted) on every pre-LLM failure and on
+        claim loss, so concurrent duplicates retry instead of replaying
+        a failure; on success it is marked completed for replays.
+        """
+
+        async def release_key() -> None:
+            if key_id is None:
+                return
+            try:
+                async with session_scope(self._session_factory) as session:
+                    await ChatIdempotencyKeyRepository(session).delete(key_id=key_id)
+            except Exception:
+                logger.warning("chat key release failed key_id=%s", key_id)
 
         # Claim: atomic, with rate limiting and a fencing UUID.
         claim_id = uuid.uuid4()
@@ -171,6 +316,7 @@ class ChatService:
                 now=utc_now(),
             )
         if claim != "claimed":
+            await release_key()
             await self._track_best_effort(
                 user_id,
                 "tutor_chat_message" if claim in ("busy", "rate_limited") else claim,
@@ -193,9 +339,11 @@ class ChatService:
             )
             if conversation is None:
                 await self._release(user_id, conversation_id, claim_id)
+                await release_key()
                 return ChatUnavailable(reason="conversation_not_found")
             if conversation.status != "active":
                 await self._release(user_id, conversation_id, claim_id)
+                await release_key()
                 return ChatUnavailable(reason="conversation_closed")
             history = await TutorMessageRepository(session).list_for_conversation(
                 user_id=user_id, conversation_id=conversation_id
@@ -209,6 +357,7 @@ class ChatService:
 
         if self._llm_client is None:
             await self._release(user_id, conversation_id, claim_id)
+            await release_key()
             await self._track_best_effort(
                 user_id,
                 "tutor_chat_message",
@@ -243,6 +392,7 @@ class ChatService:
                 conversation_id,
             )
             await self._release(user_id, conversation_id, claim_id)
+            await release_key()
             await self._track_best_effort(
                 user_id,
                 "tutor_chat_message",
@@ -258,6 +408,7 @@ class ChatService:
                 type(error).__name__,
             )
             await self._release(user_id, conversation_id, claim_id)
+            await release_key()
             await self._track_best_effort(
                 user_id,
                 "tutor_chat_message",
@@ -288,8 +439,9 @@ class ChatService:
                 # The savepoint rollback already discarded the pair.
 
         if user_message is None:
-            # Telemetry for the lost claim goes out in its own short
-            # sessions after the rollback (best-effort).
+            # The claim was stolen: release the key so pollers retry as
+            # fresh leaders instead of waiting forever.
+            await release_key()
             await self._track_best_effort(user_id, "tutor_chat_claim_lost", source, {})
             await self._track_best_effort(
                 user_id,
@@ -325,6 +477,20 @@ class ChatService:
                 user_id,
             )
             return ChatUnavailable(reason="conversation_not_found")
+
+        # The saved reply becomes replayable for concurrent duplicates:
+        # the record points at the assistant message.
+        if key_id is not None:
+            try:
+                async with session_scope(self._session_factory) as session:
+                    await ChatIdempotencyKeyRepository(session).mark_completed(
+                        key_id=key_id, reply_message_id=assistant_message.id
+                    )
+            except Exception:
+                logger.warning(
+                    "chat key completion failed key_id=%s (pair replay still works)",
+                    key_id,
+                )
 
         conversation_now = await self._get_conversation(user_id, conversation_id)
         if conversation_now is None:

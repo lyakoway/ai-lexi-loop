@@ -50,6 +50,12 @@ class Settings(BaseSettings):
     chat_history_last_n: int = 10
     # Russian hint fades after N weeks unless the word is difficult.
     phonetic_hint_fade_weeks: int = 8
+    # Connection pool sizing (Stage 6.4.9): a burst of parallel keyed
+    # chat sends holds one connection per in-flight request; a starved
+    # pool surfaces as 503s under load.
+    db_pool_size: int = 30
+    db_max_overflow: int = 70
+    db_pool_timeout_seconds: float = 30.0
     # Active recall quiz (Stage 6.4.6). A CEFR promotion needs N correct
     # quiz answers in a row plus the user's explicit confirmation; the
     # "top forgotten" report may be shown at most once per interval.
@@ -90,6 +96,20 @@ class Settings(BaseSettings):
     def _validate_not_negative(cls, value: int) -> int:
         if value < 0:
             raise ValueError("must not be negative")
+        return value
+
+    @field_validator("db_pool_size", "db_max_overflow")
+    @classmethod
+    def _validate_pool_positive(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("must be at least 1")
+        return value
+
+    @field_validator("db_pool_timeout_seconds")
+    @classmethod
+    def _validate_pool_timeout(cls, value: float) -> float:
+        if value <= 0:
+            raise ValueError("must be positive")
         return value
 
     @field_validator("quiz_level_streak_needed", "forgotten_report_interval_days")

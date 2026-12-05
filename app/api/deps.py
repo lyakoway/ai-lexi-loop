@@ -15,7 +15,7 @@ from fastapi import Depends, Header, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.db.session import SessionFactory, session_scope
 from app.integrations.llm.client import StructuredLlmClient
 from app.repositories import (
@@ -51,6 +51,15 @@ def get_session_factory(request: Request) -> SessionFactory:
             detail="Application is not ready",
         )
     return factory
+
+
+def get_app_settings(request: Request) -> Settings:
+    """This application's settings (tests inject their own instance)."""
+    settings: Settings | None = getattr(request.app.state, "settings", None)
+    return settings if settings is not None else get_settings()
+
+
+AppSettingsDep = Annotated[Settings, Depends(get_app_settings)]
 
 
 async def get_session(
@@ -165,9 +174,10 @@ def user_service(session: SessionDep) -> UserService:
 def chat_service(
     session_factory: Annotated[SessionFactory, Depends(get_session_factory)],
     llm_client: LlmDep,
+    app_settings: AppSettingsDep,
 ) -> ChatService:
     """ChatService sharing the app-wide LLM client (None = disabled)."""
-    return ChatService(session_factory, llm_client, get_settings())
+    return ChatService(session_factory, llm_client, app_settings)
 
 
 _IDEMPOTENCY_KEY_PATTERN = re.compile(r"^[A-Za-z0-9_-]{8,64}$")

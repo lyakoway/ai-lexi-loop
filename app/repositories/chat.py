@@ -10,10 +10,15 @@ indistinguishable from non-existent ones.
 import uuid
 from datetime import datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import delete, or_, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.db.models import TutorConversation, TutorMessage
+from app.db.models import (
+    ChatIdempotencyKey,
+    TutorConversation,
+    TutorMessage,
+)
 from app.domain.srs import utc_now
 from app.repositories.errors import wrap_storage_errors
 
@@ -191,7 +196,13 @@ class TutorConversationRepository:
             return result.first() is not None
 
     async def close(self, *, user_id: int, conversation_id: int) -> bool:
-        """Close an active conversation owned by the user."""
+        """Close an active conversation owned by the user.
+
+        Closing also clears the claim columns: an in-flight generation
+        can then neither save (finalize requires an active status) nor
+        release — the close wins deterministically, leaving no
+        half-closed state.
+        """
         async with wrap_storage_errors():
             result = await self._session.execute(
                 update(TutorConversation)
@@ -200,7 +211,12 @@ class TutorConversationRepository:
                     TutorConversation.user_id == user_id,
                     TutorConversation.status == "active",
                 )
-                .values(status="closed", closed_at=utc_now())
+                .values(
+                    status="closed",
+                    closed_at=utc_now(),
+                    generation_started_at=None,
+                    generation_claim_id=None,
+                )
                 .returning(TutorConversation.id)
             )
             return result.first() is not None
@@ -317,6 +333,24 @@ class TutorMessageRepository:
             )
             return result.scalar_one_or_none()
 
+    async def get_message_for_user(
+        self, *, user_id: int, message_id: int
+    ) -> TutorMessage | None:
+        """One message of an owned conversation, or ``None``."""
+        async with wrap_storage_errors():
+            result = await self._session.execute(
+                select(TutorMessage)
+                .join(
+                    TutorConversation,
+                    TutorConversation.id == TutorMessage.conversation_id,
+                )
+                .where(
+                    TutorMessage.id == message_id,
+                    TutorConversation.user_id == user_id,
+                )
+            )
+            return result.scalar_one_or_none()
+
     async def get_assistant_reply(
         self, *, user_id: int, in_reply_to_message_id: int
     ) -> TutorMessage | None:
@@ -364,6 +398,7 @@ class TutorMessageRepository:
                         .where(
                             TutorConversation.id == conversation_id,
                             TutorConversation.user_id == user_id,
+                            TutorConversation.status == "active",
                             TutorConversation.generation_claim_id == claim_id,
                         )
                         .with_for_update()
@@ -423,3 +458,81 @@ class TutorMessageRepository:
 
 class _ClaimLostError(Exception):
     """Internal: the fencing claim belongs to another request."""
+
+
+class ChatIdempotencyKeyRepository:
+    """Registration of keyed sends so concurrent duplicates can replay.
+
+    ``try_register`` wins the ON CONFLICT race (returns the row) or
+    returns ``None`` when a duplicate is already registered. The row is
+    deleted when the send fails before the LLM: a retry then starts
+    fresh, and a poller that finds no row retries as the new leader.
+    """
+
+    def __init__(self, session: AsyncSession) -> None:
+        self._session = session
+
+    async def try_register(
+        self,
+        *,
+        user_id: int,
+        conversation_id: int,
+        client_request_id: str,
+        request_text: str,
+    ) -> ChatIdempotencyKey | None:
+        """Insert the key row; ``None`` when it already exists."""
+        async with wrap_storage_errors():
+            result = await self._session.execute(
+                insert(ChatIdempotencyKey)
+                .values(
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                    client_request_id=client_request_id,
+                    request_text=request_text,
+                )
+                .on_conflict_do_nothing(
+                    constraint="uq_chat_idempotency_keys_user_conversation_request"
+                )
+                .returning(ChatIdempotencyKey.id)
+            )
+            if result.first() is None:
+                return None
+            return await self.get(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                client_request_id=client_request_id,
+            )
+
+    async def get(
+        self,
+        *,
+        user_id: int,
+        conversation_id: int,
+        client_request_id: str,
+    ) -> ChatIdempotencyKey | None:
+        """The registered key row, or ``None`` (deleted → retry fresh)."""
+        async with wrap_storage_errors():
+            result = await self._session.execute(
+                select(ChatIdempotencyKey).where(
+                    ChatIdempotencyKey.user_id == user_id,
+                    ChatIdempotencyKey.conversation_id == conversation_id,
+                    ChatIdempotencyKey.client_request_id == client_request_id,
+                )
+            )
+            return result.scalar_one_or_none()
+
+    async def mark_completed(self, *, key_id: int, reply_message_id: int) -> None:
+        """Record the saved reply so pollers can replay it."""
+        async with wrap_storage_errors():
+            await self._session.execute(
+                update(ChatIdempotencyKey)
+                .where(ChatIdempotencyKey.id == key_id)
+                .values(status="completed", reply_message_id=reply_message_id)
+            )
+
+    async def delete(self, *, key_id: int) -> None:
+        """Release the key after a pre-LLM failure (retry stays fresh)."""
+        async with wrap_storage_errors():
+            await self._session.execute(
+                delete(ChatIdempotencyKey).where(ChatIdempotencyKey.id == key_id)
+            )

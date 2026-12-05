@@ -47,6 +47,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         title="ai-lexi-loop",
         lifespan=lambda app_: _lifespan(app_, settings),
     )
+    # Per-app settings: dependencies build services from THIS app's
+    # configuration (tests inject their own), never from the global cache.
+    app.state.settings = settings
     app.add_middleware(ObservabilityMiddleware)
     app.include_router(health.router)
     app.include_router(v1.router)
@@ -69,7 +72,14 @@ async def _storage_error_handler(request: Request, exc: Exception) -> JSONRespon
     Starlette's exception-handler protocol.
     """
     assert isinstance(exc, StorageError)
-    logger.error("storage error on %s %s: %s", request.method, request.url.path, exc)
+    logger.error(
+        "storage error on %s %s: %s | cause=%s: %s",
+        request.method,
+        request.url.path,
+        exc,
+        type(exc.__cause__).__name__ if exc.__cause__ else None,
+        str(exc.__cause__)[:300] if exc.__cause__ else None,
+    )
     return JSONResponse(
         status_code=503, content={"detail": "Service temporarily unavailable"}
     )

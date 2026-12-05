@@ -2,7 +2,7 @@
 
 from app.db.models.analytics import AnalyticsEvent
 from app.db.models.api_token import ApiToken
-from app.db.models.chat import TutorConversation, TutorMessage
+from app.db.models.chat import ChatIdempotencyKey, TutorConversation, TutorMessage
 from app.db.models.expression import Expression
 from app.db.models.generated import UserGeneratedExpression
 from app.db.models.identity import UserIdentity
@@ -16,6 +16,7 @@ from app.db.models.user import User
 __all__ = [
     "AnalyticsEvent",
     "ApiToken",
+    "ChatIdempotencyKey",
     "Expression",
     "ExpressionProgress",
     "LlmCall",
