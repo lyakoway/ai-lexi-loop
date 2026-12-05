@@ -148,6 +148,28 @@ class Settings(BaseSettings):
         return value
 
     @model_validator(mode="after")
+    def _validate_tts_settings(self) -> "Settings":
+        """An enabled TTS integration must be fully configured.
+
+        Same contract as the LLM integration: no silent fallback to a
+        default endpoint — a broken configuration surfaces at startup.
+        """
+        if self.tts_enabled:
+            missing = [
+                name
+                for name, value in (
+                    ("TTS_BASE_URL", self.tts_base_url),
+                    ("TTS_API_KEY", self.tts_api_key.get_secret_value()),
+                )
+                if not value
+            ]
+            if missing:
+                raise ValueError(
+                    f"TTS_ENABLED=true requires {', '.join(missing)} to be set"
+                )
+        return self
+
+    @model_validator(mode="after")
     def _validate_production_secrets(self) -> "Settings":
         """Fail fast in production when a required secret is missing."""
         if (

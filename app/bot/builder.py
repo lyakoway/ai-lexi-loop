@@ -9,6 +9,7 @@ from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 
 from app.bot.handlers import chat as chat_handlers
+from app.bot.handlers import fallback as fallback_handlers
 from app.bot.handlers import generate as generate_handlers
 from app.bot.handlers import help as help_handlers
 from app.bot.handlers import lesson as lesson_handlers
@@ -41,16 +42,19 @@ def create_dispatcher(
     session_factory: SessionFactory,
     llm_client: StructuredLlmClient | None = None,
     tts_provider: TtsProvider | None = None,
+    settings: Settings | None = None,
 ) -> Dispatcher:
     """Create a Dispatcher wired with handlers and per-update DI.
 
-    ``llm_client`` is ``None`` when the integration is disabled; handlers
-    treat that as "AI features unavailable". FSM state lives in the
-    default in-memory storage: unfinished onboarding drafts do not
-    survive a restart, saved profiles do.
+    ``llm_client``/``tts_provider`` are ``None`` when the integration is
+    disabled; handlers treat that as "AI features unavailable". FSM state
+    lives in the default in-memory storage: unfinished onboarding drafts
+    do not survive a restart, saved profiles do.
     """
     dispatcher = Dispatcher()
-    dispatcher.update.outer_middleware(DbSessionMiddleware(session_factory, llm_client))
+    dispatcher.update.outer_middleware(
+        DbSessionMiddleware(session_factory, llm_client, tts_provider, settings)
+    )
     dispatcher.include_router(start_handlers.router)
     dispatcher.include_router(help_handlers.router)
     dispatcher.include_router(chat_handlers.router)
@@ -65,4 +69,6 @@ def create_dispatcher(
     dispatcher.include_router(tutor_handlers.router)
     dispatcher.include_router(settings_handlers.router)
     dispatcher.include_router(onboarding_handlers.router)
+    # Last: everything no other handler matched lands here.
+    dispatcher.include_router(fallback_handlers.router)
     return dispatcher

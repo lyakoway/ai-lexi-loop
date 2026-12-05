@@ -109,7 +109,10 @@ async def show_confirm(
     try:
         ProfileCreate.model_validate(draft)
     except ValidationError:
-        logger.warning("onboarding draft failed validation: %s", draft)
+        logger.warning(
+            "onboarding draft failed validation: fields=%s",
+            sorted(draft),
+        )
         await state.clear()
         await safe_edit(
             message,

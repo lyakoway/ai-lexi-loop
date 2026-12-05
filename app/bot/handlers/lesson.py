@@ -51,7 +51,7 @@ async def start_lesson_for_message(
     profile: Profile,
     state: FSMContext,
     lesson_service: LessonService,
-    data: dict[str, Any],
+    tts_available: bool,
 ) -> None:
     """Build a lesson and send its first card."""
     try:
@@ -77,6 +77,7 @@ async def start_lesson_for_message(
         token=expression_ids[0],
         lesson_ref=plan.lesson_ref,
         started_at=time.time(),
+        tts_available=tts_available,
     )
     card = format_card(expressions[0], index=0, total=len(expressions))
     if plan.used_default_level:
@@ -88,7 +89,7 @@ async def start_lesson_for_message(
             index=0,
             total=len(expressions),
             expression_id=expressions[0].id,
-            with_audio=bool((data or {}).get("tts_available")),
+            with_audio=tts_available,
         ),
     )
 
@@ -100,7 +101,7 @@ async def cmd_lesson(
     user_service: UserService,
     profile_service: ProfileService,
     lesson_service: LessonService,
-    data: dict[str, Any] | None = None,
+    tts_available: bool = False,
 ) -> None:
     """Start a lesson, or invite to onboarding when there is no profile."""
     if message.from_user is None:
@@ -119,7 +120,7 @@ async def cmd_lesson(
         await message.answer(texts.PROFILE_EMPTY, reply_markup=profile_empty_keyboard())
         return
     await start_lesson_for_message(
-        message, user.id, profile, state, lesson_service, data or {}
+        message, user.id, profile, state, lesson_service, tts_available
     )
 
 
@@ -130,7 +131,7 @@ async def on_menu_lesson(
     user_service: UserService,
     profile_service: ProfileService,
     lesson_service: LessonService,
-    data: dict[str, Any] | None = None,
+    tts_available: bool = False,
 ) -> None:
     """Start a lesson from the main-menu button."""
     await callback.answer()
@@ -148,7 +149,7 @@ async def on_menu_lesson(
         await message.answer(texts.PROFILE_EMPTY, reply_markup=profile_empty_keyboard())
         return
     await start_lesson_for_message(
-        message, user.id, profile, state, lesson_service, data or {}
+        message, user.id, profile, state, lesson_service, tts_available
     )
 
 

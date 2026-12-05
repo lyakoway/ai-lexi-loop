@@ -78,7 +78,7 @@ async def cmd_token(
         return
     logger.info("issued api token id=%s for user_id=%s", issued.id, user.id)
     await message.answer(
-        f"{texts.TOKEN_TITLE}\\n\\n"
-        f"{texts.TOKEN_VALUE.format(token=issued.token)}\\n\\n"
+        f"{texts.TOKEN_TITLE}\n\n"
+        f"{texts.TOKEN_VALUE.format(token=issued.token)}\n\n"
         f"{texts.TOKEN_INSTRUCTIONS}"
     )

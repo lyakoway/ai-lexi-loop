@@ -128,7 +128,6 @@ async def on_back_to_card(
     callback_data: TutorCB,
     state: FSMContext,
     lesson_service: LessonService,
-    data: dict[str, Any] | None = None,
 ) -> None:
     """Restore the card view of the active flow."""
     flow = await _active_flow(state)

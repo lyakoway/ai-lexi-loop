@@ -46,7 +46,7 @@ async def start_review_for_message(
     user_id: int,
     state: FSMContext,
     review_service: ReviewService,
-    data: dict[str, Any] | None = None,
+    tts_available: bool = False,
 ) -> None:
     """Build a review session and send its first card."""
     try:
@@ -69,6 +69,7 @@ async def start_review_for_message(
         token=expression_ids[0],
         remembered_count=0,
         forgot_count=0,
+        tts_available=tts_available,
     )
     card = f"{texts.REVIEW_PREFIX}\n\n" + format_card(
         plan.expressions[0], index=0, total=len(expression_ids)
@@ -79,7 +80,7 @@ async def start_review_for_message(
             token=expression_ids[0],
             index=0,
             expression_id=expression_ids[0],
-            with_audio=bool((data or {}).get("tts_available")),
+            with_audio=tts_available,
         ),
     )
 
@@ -90,12 +91,14 @@ async def _start_by_user(
     message: Message,
     state: FSMContext,
     review_service: ReviewService,
-    data: dict[str, Any] | None = None,
+    tts_available: bool = False,
 ) -> None:
     if profile is None:
         await message.answer(texts.PROFILE_EMPTY, reply_markup=profile_empty_keyboard())
         return
-    await start_review_for_message(message, user_id, state, review_service)
+    await start_review_for_message(
+        message, user_id, state, review_service, tts_available
+    )
 
 
 @router.message(Command("review"))
@@ -105,7 +108,7 @@ async def cmd_review(
     user_service: UserService,
     profile_service: ProfileService,
     review_service: ReviewService,
-    data: dict[str, Any] | None = None,
+    tts_available: bool = False,
 ) -> None:
     """Start a review session, or invite to onboarding without a profile."""
     if message.from_user is None:
@@ -120,7 +123,9 @@ async def cmd_review(
         )
         await message.answer(texts.REVIEW_BUILD_FAILED)
         return
-    await _start_by_user(user.id, profile, message, state, review_service, data)
+    await _start_by_user(
+        user.id, profile, message, state, review_service, tts_available
+    )
 
 
 @router.callback_query(MenuCB.filter(F.action == "review"))
@@ -130,7 +135,7 @@ async def on_menu_review(
     user_service: UserService,
     profile_service: ProfileService,
     review_service: ReviewService,
-    data: dict[str, Any] | None = None,
+    tts_available: bool = False,
 ) -> None:
     """Start a review session from the main-menu button."""
     await callback.answer()
@@ -144,7 +149,9 @@ async def on_menu_review(
     except StorageError:
         await message.answer(texts.REVIEW_BUILD_FAILED)
         return
-    await _start_by_user(user.id, profile, message, state, review_service, data)
+    await _start_by_user(
+        user.id, profile, message, state, review_service, tts_available
+    )
 
 
 def _is_current_card(callback_data: ReviewCB, data: dict[str, Any]) -> bool:

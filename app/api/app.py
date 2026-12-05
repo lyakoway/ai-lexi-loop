@@ -29,6 +29,8 @@ from app.db.session import (
 from app.integrations.llm import build_llm_client
 from app.integrations.llm.client import StructuredClient as StructuredClientType
 from app.integrations.llm.recorder import LlmCallRecorder
+from app.integrations.tts import build_tts_provider
+from app.integrations.tts.provider import TtsProvider
 from app.repositories import StorageError
 
 logger = logging.getLogger(__name__)
@@ -99,13 +101,14 @@ async def _lifespan(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
     app.state.engine = engine
     app.state.session_factory = session_factory
 
+    # One HTTP client serves every outbound integration (LLM, TTS); it
+    # is created on first use and closed on shutdown.
+    http: httpx.AsyncClient | None = None
     llm_client: StructuredClientType | None = None
-    llm_http: httpx.AsyncClient | None = None
+    tts_provider: TtsProvider | None = None
     if settings.llm_enabled:
-        llm_http = httpx.AsyncClient()
-        llm_client = build_llm_client(
-            settings, llm_http, LlmCallRecorder(session_factory)
-        )
+        http = httpx.AsyncClient()
+        llm_client = build_llm_client(settings, http, LlmCallRecorder(session_factory))
         logger.info(
             "llm integration enabled (provider=%s, model=%s)",
             settings.llm_provider,
@@ -113,12 +116,24 @@ async def _lifespan(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
         )
     else:
         logger.info("llm integration disabled")
+    if settings.tts_enabled:
+        if http is None:
+            http = httpx.AsyncClient()
+        tts_provider = build_tts_provider(settings, http)
+        logger.info(
+            "tts integration enabled (provider=%s, model=%s)",
+            tts_provider.name,
+            settings.tts_model,
+        )
+    else:
+        logger.info("tts integration disabled")
     app.state.llm_client = llm_client
 
     bot_runner: BotRunner | None = None
     if settings.bot_enabled:
         bot_runner = BotRunner(
-            create_bot(settings), create_dispatcher(session_factory, llm_client)
+            create_bot(settings),
+            create_dispatcher(session_factory, llm_client, tts_provider, settings),
         )
         await bot_runner.start()
     else:
@@ -139,8 +154,8 @@ async def _lifespan(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
     finally:
         if bot_runner is not None:
             await bot_runner.stop()
-        if llm_http is not None:
-            await llm_http.aclose()
+        if http is not None:
+            await http.aclose()
         app.state.llm_client = None
         await engine.dispose()
         app.state.engine = None

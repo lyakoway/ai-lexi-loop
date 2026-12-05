@@ -14,7 +14,7 @@ from aiogram.types import CallbackQuery, Message
 
 from app.bot import texts
 from app.bot.handlers import tts as tts_handlers
-from app.bot.handlers.tts import TtsCB
+from app.bot.keyboards.tutor import ListenCB
 from app.services import TtsService
 from app.services.tts import TtsUnavailable
 
@@ -60,7 +60,7 @@ async def test_listen_sends_voice_from_cache() -> None:
 
     await tts_handlers.on_listen(
         callback,
-        TtsCB(expression_id=42),
+        ListenCB(expression_id=42),
         make_user_service(),
         make_profile_service(),
         service,
@@ -86,7 +86,7 @@ async def test_voice_comes_from_language_profile_config() -> None:
 
     await tts_handlers.on_listen(
         make_callback(),
-        TtsCB(expression_id=42),
+        ListenCB(expression_id=42),
         make_user_service(),
         make_profile_service(profile),
         service,
@@ -102,7 +102,7 @@ async def test_listen_disabled_shows_friendly_text() -> None:
 
     await tts_handlers.on_listen(
         callback,
-        TtsCB(expression_id=42),
+        ListenCB(expression_id=42),
         make_user_service(),
         make_profile_service(),
         service,
@@ -118,7 +118,7 @@ async def test_listen_tts_error_shows_friendly_text() -> None:
 
     await tts_handlers.on_listen(
         callback,
-        TtsCB(expression_id=42),
+        ListenCB(expression_id=42),
         make_user_service(),
         make_profile_service(),
         service,
@@ -135,7 +135,7 @@ async def test_listen_foreign_expression_is_neutral() -> None:
 
     await tts_handlers.on_listen(
         callback,
-        TtsCB(expression_id=999),
+        ListenCB(expression_id=999),
         make_user_service(),
         make_profile_service(),
         service,
@@ -146,5 +146,5 @@ async def test_listen_foreign_expression_is_neutral() -> None:
 
 
 async def test_callback_round_trip() -> None:
-    packed = TtsCB(expression_id=42).pack()
-    assert TtsCB.unpack(packed).expression_id == 42
+    packed = ListenCB(expression_id=42).pack()
+    assert ListenCB.unpack(packed).expression_id == 42

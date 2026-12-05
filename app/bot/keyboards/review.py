@@ -25,23 +25,23 @@ def review_card_keyboard(
     *, token: int, index: int, expression_id: int, with_audio: bool = False
 ) -> InlineKeyboardMarkup:
     """The two answer buttons under one review card."""
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=texts.BTN_REMEMBER,
-                    callback_data=ReviewCB(
-                        action="remember", token=token, index=index
-                    ).pack(),
-                ),
-                InlineKeyboardButton(
-                    text=texts.BTN_FORGOT,
-                    callback_data=ReviewCB(
-                        action="forgot", token=token, index=index
-                    ).pack(),
-                ),
-            ],
-            [explain_button(token=token, index=index)],
-            [listen_button(expression_id=expression_id)] if with_audio else [],
-        ]
-    )
+    rows: list[list[InlineKeyboardButton]] = [
+        [
+            InlineKeyboardButton(
+                text=texts.BTN_REMEMBER,
+                callback_data=ReviewCB(
+                    action="remember", token=token, index=index
+                ).pack(),
+            ),
+            InlineKeyboardButton(
+                text=texts.BTN_FORGOT,
+                callback_data=ReviewCB(
+                    action="forgot", token=token, index=index
+                ).pack(),
+            ),
+        ],
+        [explain_button(token=token, index=index)],
+    ]
+    if with_audio:
+        rows.append([listen_button(expression_id=expression_id)])
+    return InlineKeyboardMarkup(inline_keyboard=rows)

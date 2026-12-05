@@ -17,6 +17,7 @@ from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InaccessibleMessage, Message
 
 from app.bot import texts
+from app.bot.handlers.navigation import resolve_user_and_profile
 from app.bot.keyboards.generate import (
     GenCB,
     count_keyboard,
@@ -25,11 +26,14 @@ from app.bot.keyboards.generate import (
     topic_keyboard,
     topic_value_at,
 )
-from app.bot.keyboards.navigation import main_menu_keyboard
+from app.bot.keyboards.navigation import (
+    main_menu_keyboard,
+    profile_empty_keyboard,
+)
 from app.bot.messages import safe_edit
 from app.domain.profile import Topic
 from app.repositories import StorageError
-from app.services import GenerationService
+from app.services import GenerationService, ProfileService, UserService
 from app.services.tutor import GenerationUnavailable
 
 logger = logging.getLogger(__name__)
@@ -49,10 +53,36 @@ class GenerateFlow(StatesGroup):
 
 
 @router.message(Command("generate"))
-async def cmd_generate(message: Message, state: FSMContext) -> None:
-    """Open the generation wizard."""
+async def cmd_generate(
+    message: Message,
+    state: FSMContext,
+    user_service: UserService,
+    profile_service: ProfileService,
+) -> None:
+    """Open the generation wizard, bound to the internal user id.
+
+    The learner id is stored in the FSM state right here: later steps
+    (generation, accept, reject) read it from the state, so the flow
+    never acts on another user's behalf.
+    """
+    if message.from_user is None:
+        return
+    try:
+        user, profile = await resolve_user_and_profile(
+            message.from_user.id, user_service, profile_service
+        )
+    except StorageError:
+        logger.exception(
+            "failed to load user for generate, telegram_user_id=%s",
+            message.from_user.id,
+        )
+        await message.answer(texts.GEN_UNAVAILABLE, reply_markup=main_menu_keyboard())
+        return
+    if profile is None:
+        await message.answer(texts.PROFILE_EMPTY, reply_markup=profile_empty_keyboard())
+        return
+    await state.update_data(user_id=user.id, gen_profile_topics=list(profile.topics))
     await state.set_state(GenerateFlow.topic)
-    await message.answer(texts.CMD_GENERATE_HINT, reply_markup=main_menu_keyboard())
     await message.answer(texts.GEN_CHOOSE_TOPIC, reply_markup=topic_keyboard())
 
 
@@ -120,8 +150,10 @@ async def _generate(
     count: int = int(data.get("gen_count", 5))
     situation: str = data.get("gen_situation", "")
     if topic == "any":
-        # Wildcard: rotate over the profile topics deterministically.
-        topics = [t.value for t in Topic]
+        # Wildcard: rotate over the profile topics (falls back to all
+        # topics when the profile has none selected).
+        profile_topics = list(data.get("gen_profile_topics") or [])
+        topics = profile_topics or [t.value for t in Topic]
         topic = topics[len(situation) % len(topics)]
     user_id = data.get("user_id")
     if user_id is None:

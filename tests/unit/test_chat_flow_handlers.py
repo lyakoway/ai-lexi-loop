@@ -1,8 +1,10 @@
 """Unit tests for the /chat Telegram flow (Stage 6.4.4).
 
-Handlers are called directly with a mocked ChatService — no real LLM,
-no database. The deterministic idempotency key comes from the injected
-Telegram ``update_id``.
+Handlers are called directly with mocked services — no real LLM,
+no database. The identity is resolved like in production: the handler
+receives Telegram id 12345 and passes the internal ``users.id`` (11)
+to the service; the deterministic idempotency key comes from the
+injected Telegram ``update_id``.
 """
 
 import html
@@ -22,6 +24,7 @@ from app.bot.handlers import chat as chat_handlers
 from app.bot.handlers.chat import ChatFlow
 from app.core.config import Settings
 from app.db.models import TutorConversation, TutorMessage
+from app.repositories import StorageError
 from app.services import ChatService
 from app.services.tutor import ChatUnavailable
 from app.services.tutor.chat import ChatExchange
@@ -49,15 +52,26 @@ def make_message(text: str | None = "hello") -> Any:
     return message
 
 
-def make_data(update_id: int = 777) -> dict[str, Any]:
-    return {"tg_update_id": update_id}
-
-
 def make_service(result: Any = None) -> Any:
     service = AsyncMock(spec=ChatService)
     service.send_message.return_value = result
     service.get_active_chat.return_value = SimpleNamespace(id=5)
     return service
+
+
+INTERNAL_USER_ID = 11
+
+
+def make_resolvers(user_id: int = INTERNAL_USER_ID) -> tuple[Any, Any]:
+    """Services resolving the Telegram id into a fixed internal user."""
+    user_service = AsyncMock()
+    user_service.ensure_registered.return_value = (
+        SimpleNamespace(id=user_id),
+        True,
+    )
+    profile_service = AsyncMock()
+    profile_service.get_profile.return_value = SimpleNamespace(level="B1")
+    return user_service, profile_service
 
 
 def make_exchange(
@@ -126,9 +140,9 @@ async def test_cmd_chat_starts_dialog_and_sets_state() -> None:
     service = AsyncMock(spec=ChatService)
     service.start_chat.return_value = make_conversation(message_count=0)
 
-    await chat_handlers.cmd_chat(message, state, service, make_data())
+    await chat_handlers.cmd_chat(message, state, service, *make_resolvers())
 
-    service.start_chat.assert_awaited_once_with(TEST_TELEGRAM_ID, source="telegram")
+    service.start_chat.assert_awaited_once_with(INTERNAL_USER_ID, source="telegram")
     greeting = message.answer.await_args.args[0]
     assert "everyday" in greeting
     assert "/close" in greeting
@@ -141,7 +155,7 @@ async def test_cmd_chat_resumes_existing_dialog() -> None:
     service = AsyncMock(spec=ChatService)
     service.start_chat.return_value = make_conversation(message_count=4, topic="work")
 
-    await chat_handlers.cmd_chat(message, state, service, make_data())
+    await chat_handlers.cmd_chat(message, state, service, *make_resolvers())
 
     greeting = message.answer.await_args.args[0]
     assert "4" in greeting
@@ -154,7 +168,7 @@ async def test_cmd_chat_unavailable_shows_friendly_text() -> None:
     service = AsyncMock(spec=ChatService)
     service.start_chat.return_value = ChatUnavailable(reason="llm_disabled")
 
-    await chat_handlers.cmd_chat(message, state, service, make_data())
+    await chat_handlers.cmd_chat(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_UNAVAILABLE
     assert await state.get_state() is None
@@ -172,11 +186,11 @@ async def test_message_sends_with_deterministic_key_and_renders_reply() -> None:
     message = make_message("hello tutor")
 
     await chat_handlers.on_chat_message(
-        message, state, service, make_data(update_id=777)
+        message, state, service, *make_resolvers(), tg_update_id=777
     )
 
     service.send_message.assert_awaited_once_with(
-        TEST_TELEGRAM_ID,
+        INTERNAL_USER_ID,
         5,
         "hello tutor",
         client_request_id="tg-update-777",  # deterministic key from update_id
@@ -195,7 +209,7 @@ async def test_reply_sections_rendered_and_escaped() -> None:
     message = make_message()
 
     await chat_handlers.on_chat_message(
-        message, state, service, make_data(update_id=778)
+        message, state, service, *make_resolvers(), tg_update_id=778
     )
 
     rendered = message.answer.await_args.args[0]
@@ -211,7 +225,7 @@ async def test_busy_maps_to_friendly_text() -> None:
 
     message = make_message()
 
-    await chat_handlers.on_chat_message(message, state, service, make_data())
+    await chat_handlers.on_chat_message(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_BUSY
     assert "busy" not in message.answer.await_args.args[0]
@@ -224,7 +238,7 @@ async def test_rate_limited_maps_to_friendly_text() -> None:
 
     message = make_message()
 
-    await chat_handlers.on_chat_message(message, state, service, make_data())
+    await chat_handlers.on_chat_message(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_RATE_LIMITED
 
@@ -236,7 +250,7 @@ async def test_llm_error_maps_to_unavailable_text() -> None:
 
     message = make_message()
 
-    await chat_handlers.on_chat_message(message, state, service, make_data())
+    await chat_handlers.on_chat_message(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_UNAVAILABLE
 
@@ -248,7 +262,7 @@ async def test_claim_lost_asks_to_retry_and_keeps_state() -> None:
 
     message = make_message()
 
-    await chat_handlers.on_chat_message(message, state, service, make_data())
+    await chat_handlers.on_chat_message(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_CLAIM_LOST
     assert await state.get_state() == ChatFlow.active.state
@@ -261,7 +275,7 @@ async def test_too_long_maps_to_friendly_text() -> None:
 
     message = make_message()
 
-    await chat_handlers.on_chat_message(message, state, service, make_data())
+    await chat_handlers.on_chat_message(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_MESSAGE_TOO_LONG
 
@@ -273,7 +287,7 @@ async def test_conversation_closed_clears_state() -> None:
 
     message = make_message()
 
-    await chat_handlers.on_chat_message(message, state, service, make_data())
+    await chat_handlers.on_chat_message(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_CLOSED
     assert await state.get_state() is None
@@ -287,7 +301,7 @@ async def test_foreign_conversation_neutral_text_and_cleared_state() -> None:
 
     message = make_message()
 
-    await chat_handlers.on_chat_message(message, state, service, make_data())
+    await chat_handlers.on_chat_message(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_NOT_FOUND
     assert "conversation_not_found" not in message.answer.await_args.args[0]
@@ -307,9 +321,9 @@ async def test_close_closes_dialog_and_clears_state() -> None:
     service.close_chat.return_value = True
     message = make_message("/close")
 
-    await chat_handlers.cmd_close_chat(message, state, service)
+    await chat_handlers.cmd_close_chat(message, state, service, *make_resolvers())
 
-    service.close_chat.assert_awaited_once_with(TEST_TELEGRAM_ID, 5)
+    service.close_chat.assert_awaited_once_with(INTERNAL_USER_ID, 5)
     assert message.answer.await_args.args[0] == texts.CHAT_CLOSED
     assert await state.get_state() is None
 
@@ -320,7 +334,7 @@ async def test_close_without_dialog_shows_neutral_text() -> None:
     service = AsyncMock(spec=ChatService)
     service.get_active_chat.return_value = None
 
-    await chat_handlers.cmd_close_chat(message, state, service)
+    await chat_handlers.cmd_close_chat(message, state, service, *make_resolvers())
 
     assert message.answer.await_args.args[0] == texts.CHAT_NOT_FOUND
 
@@ -337,10 +351,12 @@ async def test_history_renders_last_n_from_config() -> None:
     ]
     service.get_history.return_value = messages[-3:]  # service applies limit
 
-    await chat_handlers.cmd_history(message, state, service, SETTINGS)
+    await chat_handlers.cmd_history(
+        message, state, service, *make_resolvers(), SETTINGS
+    )
 
     service.get_history.assert_awaited_once_with(
-        TEST_TELEGRAM_ID, 5, limit=SETTINGS.chat_history_last_n
+        INTERNAL_USER_ID, 5, limit=SETTINGS.chat_history_last_n
     )
     rendered = message.answer.await_args.args[0]
     assert texts.CHAT_HISTORY_TITLE in rendered
@@ -353,7 +369,9 @@ async def test_history_empty_shows_hint() -> None:
     service = AsyncMock(spec=ChatService)
     service.get_active_chat.return_value = None
 
-    await chat_handlers.cmd_history(message, state, service, SETTINGS)
+    await chat_handlers.cmd_history(
+        message, state, service, *make_resolvers(), SETTINGS
+    )
 
     assert message.answer.await_args.args[0] == texts.CHAT_HISTORY_EMPTY
 
@@ -380,7 +398,7 @@ async def test_deterministic_key_passes_idempotency_contract() -> None:
     (8-64 chars of [A-Za-z0-9_-]), not just for the Telegram path."""
     from app.bot.handlers.chat import _client_request_id
 
-    key = _client_request_id({"tg_update_id": 1})
+    key = _client_request_id(1)
     assert key == "tg-update-1"
     assert len(key) >= 8
     assert _IDEMPOTENCY_KEY_PATTERN.fullmatch(key) is not None
@@ -406,10 +424,9 @@ async def test_every_reason_maps_to_friendly_text_without_leak(
 
     service = make_service(ChatUnavailable(reason=cast(ChatReason, reason)))
     message = make_message()
-    message = make_message()
 
     await chat_handlers.on_chat_message(
-        message, state, service, make_data(update_id=777)
+        message, state, service, *make_resolvers(), tg_update_id=777
     )
 
     answer = message.answer.await_args.args[0]
@@ -451,7 +468,7 @@ async def test_foreign_user_gets_neutral_text_and_no_send() -> None:
     message = make_message("intrude into chat A")
 
     await chat_handlers.on_chat_message(
-        message, state, service, make_data(update_id=900)
+        message, state, service, *make_resolvers(), tg_update_id=900
     )
 
     assert message.answer.await_args.args[0] == texts.CHAT_NOT_FOUND
@@ -468,7 +485,61 @@ async def test_close_of_foreign_chat_is_neutral_without_llm() -> None:
     service.get_active_chat.return_value = None
     message = make_message("/close")
 
-    await chat_handlers.cmd_close_chat(message, state, service)
+    await chat_handlers.cmd_close_chat(message, state, service, *make_resolvers())
 
     service.close_chat.assert_not_awaited()
     assert message.answer.await_args.args[0] == texts.CHAT_NOT_FOUND
+
+
+# ---------------------------------------------------------------------------
+# 6.4.10: command exit, storage failure, missing profile
+# ---------------------------------------------------------------------------
+
+
+async def test_command_inside_chat_exits_chat_mode() -> None:
+    """Any other command exits the chat instead of being practiced."""
+    state = make_state()
+    await activate(state)
+    service = make_service(make_exchange())
+    message = make_message("/cancel")
+
+    await chat_handlers.on_chat_message(
+        message, state, service, *make_resolvers(), tg_update_id=901
+    )
+
+    assert message.answer.await_args.args[0] == texts.CHAT_LEFT_BY_COMMAND
+    service.send_message.assert_not_awaited()
+    assert await state.get_state() is None
+
+
+async def test_storage_error_shows_unavailable_without_reason() -> None:
+    state = make_state()
+    await activate(state)
+    user_service = AsyncMock()
+    user_service.ensure_registered.side_effect = StorageError("db down")
+    profile_service = AsyncMock()
+    service = make_service(make_exchange())
+    message = make_message("hello")
+
+    await chat_handlers.on_chat_message(
+        message, state, service, user_service, profile_service
+    )
+
+    assert message.answer.await_args.args[0] == texts.CHAT_UNAVAILABLE
+    service.send_message.assert_not_awaited()
+    assert await state.get_state() is None
+
+
+async def test_chat_without_profile_invites_onboarding() -> None:
+    state = make_state()
+    message = make_message("/chat")
+    service = AsyncMock(spec=ChatService)
+    user_service = AsyncMock()
+    user_service.ensure_registered.return_value = (SimpleNamespace(id=11), True)
+    profile_service = AsyncMock()
+    profile_service.get_profile.return_value = None
+
+    await chat_handlers.cmd_chat(message, state, service, user_service, profile_service)
+
+    assert message.answer.await_args.args[0] == texts.PROFILE_EMPTY
+    service.start_chat.assert_not_awaited()

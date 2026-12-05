@@ -52,16 +52,18 @@ HELP_TEXT = (
     "\n"
     "Команды:\n"
     "• /start — знакомство и главное меню\n"
-    "• /lesson — урок с новыми выражениями\n"
+    "• /lesson — урок с новыми выражениями (с озвучкой)\n"
     "• /review — повторение изученного\n"
+    "• /quiz — квиз на вспоминание\n"
+    "• /forgotten — раз в неделю: топ забытых слов\n"
+    "• /generate — свои выражения через AI\n"
+    "• /chat — практика с AI-тьютором (/close, /history)\n"
     "• /stats — статистика обучения\n"
     "• /token — токен для Web API\n"
     "• /profile — текущий профиль обучения\n"
     "• /settings — изменить отдельные настройки\n"
     "• /cancel — отменить текущее действие\n"
     "• /help — эта справка\n"
-    "\n"
-    "Скоро: аудио, упражнения и интервальные повторения."
 )
 
 PROFILE_TITLE = "<b>👤 Профиль обучения</b>"
@@ -417,6 +419,15 @@ CHAT_CLOSED = "💬 Диалог закрыт. /chat — начать новый
 CHAT_NOT_FOUND = "Активного диалога нет — начните: /chat"
 CHAT_HISTORY_EMPTY = "Пока нет сообщений — напишите первое в /chat."
 CHAT_HISTORY_TITLE = "<b>💬 Последние сообщения</b>"
+FALLBACK_HINT = (
+    "Не понял команду 🙂 Вот что умею — выберите кнопкой " "или посмотрите /help."
+)
+FALLBACK_IN_FLOW = "Этот шаг ждёт нажатия кнопки. /cancel — выйти."
+
+CHAT_LEFT_BY_COMMAND = (
+    "Вы вышли из режима чата — команда не выполнена. "
+    "Отправьте её ещё раз, /chat — вернуться к практике."
+)
 
 # Map of ChatService reason -> user-facing text (no internal codes).
 # The chat handler renders strictly from this dict: if a reason is not

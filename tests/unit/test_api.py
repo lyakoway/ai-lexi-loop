@@ -112,6 +112,10 @@ async def test_bot_runner_starts_when_enabled(
             self.started = False
 
     monkeypatch.setattr("app.api.app.BotRunner", StubRunner)
+    # Module routers attach to exactly one dispatcher per process; the
+    # end-to-end suite owns the real one, so the lifespan here gets a
+    # stand-in (the runner lifecycle is what this test verifies).
+    monkeypatch.setattr("app.api.app.create_dispatcher", lambda *args: object())
 
     app = create_app(make_settings(telegram_bot_token="123:abc", testing=False))
     async with LifespanManager(app):
