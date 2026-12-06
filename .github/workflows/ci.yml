@@ -5,9 +5,15 @@ on:
     branches: [main]
   pull_request:
 
+# Redundant pushes to the same branch cancel the older run.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -29,9 +35,9 @@ jobs:
     env:
       TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ai_lexi_loop_test
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - uses: astral-sh/setup-uv@v5
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -47,5 +53,71 @@ jobs:
       - name: mypy (types)
         run: uv run mypy .
 
-      - name: pytest (unit + integration)
-        run: uv run pytest -v
+      - name: pytest (unit + integration, coverage ratchet)
+        run: uv run pytest -q --cov --cov-report=term-missing
+
+  pre-commit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: pre-commit (all hooks)
+        run: uv run pre-commit run --all-files
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: ai_lexi_loop
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      APP_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ai_lexi_loop
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Copy the example env (compose declares env_file)
+        run: cp .env.example .env
+
+      - name: Build the runtime image
+        run: docker build -t ai-lexi-loop:ci .
+
+      - name: Validate the compose file
+        run: docker compose config -q
+
+      - name: Apply migrations from the image
+        run: docker run --rm --network host -e DATABASE_URL=$APP_DATABASE_URL ai-lexi-loop:ci alembic upgrade head
+
+      - name: Start the app and wait for readiness
+        run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL=$APP_DATABASE_URL -e TESTING=true -e PORT=8000 \
+            ai-lexi-loop:ci
+          curl --retry 30 --retry-delay 2 --retry-connrefused -fsS http://localhost:8000/health
+          curl --retry 30 --retry-delay 2 --retry-connrefused -fsS http://localhost:8000/ready
+
+      - name: App logs (report)
+        if: always()
+        run: docker logs app || true
+
+      - name: Stop the app
+        if: always()
+        run: docker rm -f app || true

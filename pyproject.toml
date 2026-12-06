@@ -24,6 +24,7 @@ dev = [
     "pre-commit>=3.8",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
+    "pytest-cov>=7.1.0",
     "ruff>=0.6",
 ]
 
@@ -83,6 +84,16 @@ disallow_incomplete_defs = false
 [[tool.mypy.overrides]]
 module = ["tests.*"]
 disallow_untyped_decorators = false
+
+[tool.coverage.run]
+branch = true
+source = ["app"]
+
+[tool.coverage.report]
+show_missing = true
+# Ratchet: measured on Stage 6.5.2 (branch coverage). Only increases
+# allowed; a stage that lowers it is not accepted.
+fail_under = 88
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

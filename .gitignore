@@ -31,3 +31,8 @@ data/
 
 # Evaluation reports (generated artifacts; commit none or curate by hand)
 eval_reports/
+
+# pytest-cov artifact
+.coverage
+.coverage.*
+htmlcov/

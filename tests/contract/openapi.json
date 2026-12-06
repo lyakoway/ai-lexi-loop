@@ -1,0 +1,1887 @@
+{
+  "components": {
+    "schemas": {
+      "Accent": {
+        "description": "Preferred pronunciation variant.",
+        "enum": [
+          "us",
+          "uk"
+        ],
+        "title": "Accent",
+        "type": "string"
+      },
+      "AcceptIn": {
+        "description": "Draft ids to accept into learning.",
+        "properties": {
+          "draft_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Draft Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "draft_ids"
+        ],
+        "title": "AcceptIn",
+        "type": "object"
+      },
+      "AcceptOut": {
+        "description": "Acceptance result: catalogue cards now in the user's learning.",
+        "properties": {
+          "accepted_expression_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Accepted Expression Ids",
+            "type": "array"
+          },
+          "skipped_draft_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Skipped Draft Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "accepted_expression_ids",
+          "skipped_draft_ids"
+        ],
+        "title": "AcceptOut",
+        "type": "object"
+      },
+      "ChatConversationOut": {
+        "description": "A tutor chat dialog as visible to its owner.\n\nInternal claim columns (generation_started_at / generation_claim_id /\nlast_generation_at) are deliberately excluded: they are scheduling\ninternals, not user-facing data.",
+        "properties": {
+          "closed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Closed At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "message_count": {
+            "title": "Message Count",
+            "type": "integer"
+          },
+          "native_language": {
+            "title": "Native Language",
+            "type": "string"
+          },
+          "situation": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Situation"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "topic": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topic"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "language",
+          "native_language",
+          "level",
+          "topic",
+          "situation",
+          "status",
+          "message_count",
+          "created_at",
+          "updated_at",
+          "closed_at"
+        ],
+        "title": "ChatConversationOut",
+        "type": "object"
+      },
+      "ChatHistoryOut": {
+        "description": "Messages of one dialog, chronological (oldest first).",
+        "properties": {
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "integer"
+          },
+          "messages": {
+            "items": {
+              "$ref": "#/components/schemas/ChatMessageOut"
+            },
+            "title": "Messages",
+            "type": "array"
+          }
+        },
+        "required": [
+          "conversation_id",
+          "messages"
+        ],
+        "title": "ChatHistoryOut",
+        "type": "object"
+      },
+      "ChatMessageIn": {
+        "description": "One user message for the tutor chat (validated before the LLM).",
+        "properties": {
+          "text": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "title": "ChatMessageIn",
+        "type": "object"
+      },
+      "ChatMessageOut": {
+        "description": "One tutor chat message.\n\n``in_reply_to_message_id`` preserves the assistant → user link;\n``client_request_id`` echoes the caller's Idempotency-Key for user\nmessages. Internal fields (prompt_version, error_kind) are excluded.",
+        "properties": {
+          "client_request_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Client Request Id"
+          },
+          "conversation_id": {
+            "title": "Conversation Id",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "in_reply_to_message_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "In Reply To Message Id"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "assistant"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "conversation_id",
+          "role",
+          "text",
+          "client_request_id",
+          "in_reply_to_message_id",
+          "created_at"
+        ],
+        "title": "ChatMessageOut",
+        "type": "object"
+      },
+      "ChatReplyOut": {
+        "description": "The tutor's structured answer to one chat message.",
+        "properties": {
+          "better_alternative": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Better Alternative",
+            "type": "string"
+          },
+          "correction": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Correction",
+            "type": "string"
+          },
+          "correction_note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Correction Note",
+            "type": "string"
+          },
+          "follow_up_question": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Follow Up Question",
+            "type": "string"
+          },
+          "reply": {
+            "maxLength": 1500,
+            "minLength": 1,
+            "title": "Reply",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reply"
+        ],
+        "title": "ChatReplyOut",
+        "type": "object"
+      },
+      "ChatSendOut": {
+        "description": "Result of sending one message: the saved pair and the reply.",
+        "properties": {
+          "assistant_message": {
+            "$ref": "#/components/schemas/ChatMessageOut"
+          },
+          "conversation_status": {
+            "enum": [
+              "active",
+              "closed"
+            ],
+            "title": "Conversation Status",
+            "type": "string"
+          },
+          "reply": {
+            "$ref": "#/components/schemas/ChatReplyOut"
+          },
+          "user_message": {
+            "$ref": "#/components/schemas/ChatMessageOut"
+          }
+        },
+        "required": [
+          "user_message",
+          "assistant_message",
+          "reply",
+          "conversation_status"
+        ],
+        "title": "ChatSendOut",
+        "type": "object"
+      },
+      "ChatStartIn": {
+        "description": "Optional parameters when starting a tutor chat dialog.",
+        "properties": {
+          "situation": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Situation",
+            "type": "string"
+          },
+          "topic": {
+            "default": "",
+            "maxLength": 32,
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "title": "ChatStartIn",
+        "type": "object"
+      },
+      "DayActivityOut": {
+        "description": "One day of the activity chart.",
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "expressions_shown": {
+            "title": "Expressions Shown",
+            "type": "integer"
+          },
+          "reviews": {
+            "title": "Reviews",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "expressions_shown",
+          "reviews"
+        ],
+        "title": "DayActivityOut",
+        "type": "object"
+      },
+      "DialogueLineOut": {
+        "description": "One line of a mini-dialogue.",
+        "properties": {
+          "text": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "translation": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Translation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "translation"
+        ],
+        "title": "DialogueLineOut",
+        "type": "object"
+      },
+      "DueReviewsOut": {
+        "description": "Cards whose review is due.",
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/LessonCardOut"
+            },
+            "title": "Cards",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cards"
+        ],
+        "title": "DueReviewsOut",
+        "type": "object"
+      },
+      "ExampleOut": {
+        "description": "One natural example in the target language with its translation.",
+        "properties": {
+          "text": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "translation": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Translation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "translation"
+        ],
+        "title": "ExampleOut",
+        "type": "object"
+      },
+      "ExplanationOut": {
+        "description": "The tutor's explanation of one expression.\n\nIPA and phonetic hints are deliberately absent: they already exist\non the dictionary card, and regenerating them would risk\ncontradicting it.",
+        "properties": {
+          "common_mistakes": {
+            "items": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Common Mistakes",
+            "type": "array"
+          },
+          "examples": {
+            "items": {
+              "$ref": "#/components/schemas/ExampleOut"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Examples",
+            "type": "array"
+          },
+          "explanation": {
+            "maxLength": 1500,
+            "minLength": 1,
+            "title": "Explanation",
+            "type": "string"
+          },
+          "meaning": {
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Meaning",
+            "type": "string"
+          },
+          "mini_dialogue": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MiniDialogueOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage_notes": {
+            "items": {
+              "maxLength": 300,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Usage Notes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "meaning",
+          "explanation",
+          "examples"
+        ],
+        "title": "ExplanationOut",
+        "type": "object"
+      },
+      "GenerateIn": {
+        "description": "Request of personal expression generation.",
+        "properties": {
+          "count": {
+            "default": 5,
+            "maximum": 7.0,
+            "minimum": 1.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "situation": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Situation",
+            "type": "string"
+          },
+          "topic": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic"
+        ],
+        "title": "GenerateIn",
+        "type": "object"
+      },
+      "GeneratedDraftOut": {
+        "description": "One draft awaiting the user's decision.",
+        "properties": {
+          "draft_id": {
+            "title": "Draft Id",
+            "type": "integer"
+          },
+          "example": {
+            "title": "Example",
+            "type": "string"
+          },
+          "example_translation": {
+            "title": "Example Translation",
+            "type": "string"
+          },
+          "ipa": {
+            "title": "Ipa",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "phonetic_hint_ru": {
+            "title": "Phonetic Hint Ru",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "translation": {
+            "title": "Translation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "draft_id",
+          "text",
+          "translation",
+          "ipa",
+          "phonetic_hint_ru",
+          "example",
+          "example_translation",
+          "level",
+          "topic"
+        ],
+        "title": "GeneratedDraftOut",
+        "type": "object"
+      },
+      "GeneratedOut": {
+        "description": "Generation result with the review set and dedup statistics.",
+        "properties": {
+          "drafts": {
+            "items": {
+              "$ref": "#/components/schemas/GeneratedDraftOut"
+            },
+            "title": "Drafts",
+            "type": "array"
+          },
+          "duplicates_skipped": {
+            "title": "Duplicates Skipped",
+            "type": "integer"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          }
+        },
+        "required": [
+          "drafts",
+          "duplicates_skipped"
+        ],
+        "title": "GeneratedOut",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "LearningGoal": {
+        "description": "Why the user is learning the language.",
+        "enum": [
+          "work",
+          "travel",
+          "exams",
+          "relocation",
+          "media",
+          "for_myself"
+        ],
+        "title": "LearningGoal",
+        "type": "string"
+      },
+      "LessonCardOut": {
+        "description": "One expression card inside a lesson or review session.",
+        "properties": {
+          "example": {
+            "title": "Example",
+            "type": "string"
+          },
+          "example_translation": {
+            "title": "Example Translation",
+            "type": "string"
+          },
+          "expression_id": {
+            "title": "Expression Id",
+            "type": "integer"
+          },
+          "ipa": {
+            "title": "Ipa",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "phonetic_hint_ru": {
+            "title": "Phonetic Hint Ru",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          },
+          "translation": {
+            "title": "Translation",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression_id",
+          "text",
+          "translation",
+          "ipa",
+          "phonetic_hint_ru",
+          "example",
+          "example_translation",
+          "level",
+          "topic"
+        ],
+        "title": "LessonCardOut",
+        "type": "object"
+      },
+      "LessonOut": {
+        "description": "A freshly built lesson (or the reason none could be built).",
+        "properties": {
+          "expressions": {
+            "items": {
+              "$ref": "#/components/schemas/LessonCardOut"
+            },
+            "title": "Expressions",
+            "type": "array"
+          },
+          "lesson_ref": {
+            "default": "",
+            "title": "Lesson Ref",
+            "type": "string"
+          },
+          "unavailable_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unavailable Reason"
+          },
+          "used_default_level": {
+            "default": false,
+            "title": "Used Default Level",
+            "type": "boolean"
+          }
+        },
+        "title": "LessonOut",
+        "type": "object"
+      },
+      "Level": {
+        "description": "CEFR level; ``UNKNOWN`` means the user has not estimated it yet.",
+        "enum": [
+          "unknown",
+          "A1",
+          "A2",
+          "B1",
+          "B2",
+          "C1",
+          "C2"
+        ],
+        "title": "Level",
+        "type": "string"
+      },
+      "MiniDialogueOut": {
+        "description": "A short dialogue showing the expression in use; may be omitted.",
+        "properties": {
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DialogueLineOut"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Lines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "title": "MiniDialogueOut",
+        "type": "object"
+      },
+      "ProfileOut": {
+        "description": "The user's learning profile as seen by API clients.",
+        "properties": {
+          "daily_study_minutes": {
+            "title": "Daily Study Minutes",
+            "type": "integer"
+          },
+          "learning_goal": {
+            "title": "Learning Goal",
+            "type": "string"
+          },
+          "lesson_time": {
+            "format": "time",
+            "title": "Lesson Time",
+            "type": "string"
+          },
+          "level": {
+            "title": "Level",
+            "type": "string"
+          },
+          "native_language": {
+            "title": "Native Language",
+            "type": "string"
+          },
+          "new_items_per_day": {
+            "title": "New Items Per Day",
+            "type": "integer"
+          },
+          "preferred_accent": {
+            "title": "Preferred Accent",
+            "type": "string"
+          },
+          "review_time": {
+            "format": "time",
+            "title": "Review Time",
+            "type": "string"
+          },
+          "target_language": {
+            "title": "Target Language",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "topics": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "native_language",
+          "target_language",
+          "level",
+          "learning_goal",
+          "topics",
+          "preferred_accent",
+          "daily_study_minutes",
+          "new_items_per_day",
+          "lesson_time",
+          "review_time",
+          "timezone"
+        ],
+        "title": "ProfileOut",
+        "type": "object"
+      },
+      "ProfileUpdate": {
+        "additionalProperties": false,
+        "description": "A partial profile patch: only the fields being changed.\n\n``topics`` is replaced as a whole list; editing one topic means\nsending the new complete list.",
+        "properties": {
+          "daily_study_minutes": {
+            "anyOf": [
+              {
+                "maximum": 120.0,
+                "minimum": 5.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Daily Study Minutes"
+          },
+          "learning_goal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LearningGoal"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "lesson_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lesson Time"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Level"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "native_language": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z]{2,8}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Language"
+          },
+          "new_items_per_day": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Items Per Day"
+          },
+          "preferred_accent": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Accent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "review_time": {
+            "anyOf": [
+              {
+                "format": "time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Review Time"
+          },
+          "target_language": {
+            "anyOf": [
+              {
+                "pattern": "^[a-z]{2,8}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Language"
+          },
+          "timezone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Timezone"
+          },
+          "topics": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Topic"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Topics"
+          }
+        },
+        "title": "ProfileUpdate",
+        "type": "object"
+      },
+      "ReviewAnswerIn": {
+        "description": "One spaced-repetition answer.",
+        "properties": {
+          "remembered": {
+            "title": "Remembered",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "remembered"
+        ],
+        "title": "ReviewAnswerIn",
+        "type": "object"
+      },
+      "ReviewAnswerOut": {
+        "description": "Scheduling state after an answer.",
+        "properties": {
+          "ease_factor": {
+            "title": "Ease Factor",
+            "type": "number"
+          },
+          "expression_id": {
+            "title": "Expression Id",
+            "type": "integer"
+          },
+          "interval_days": {
+            "title": "Interval Days",
+            "type": "integer"
+          },
+          "next_review_at": {
+            "format": "date-time",
+            "title": "Next Review At",
+            "type": "string"
+          },
+          "review_count": {
+            "title": "Review Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expression_id",
+          "review_count",
+          "interval_days",
+          "ease_factor",
+          "next_review_at"
+        ],
+        "title": "ReviewAnswerOut",
+        "type": "object"
+      },
+      "StatsOverviewOut": {
+        "description": "Headline learning stats.",
+        "properties": {
+          "due_count": {
+            "title": "Due Count",
+            "type": "integer"
+          },
+          "expressions_completed": {
+            "title": "Expressions Completed",
+            "type": "integer"
+          },
+          "expressions_shown": {
+            "title": "Expressions Shown",
+            "type": "integer"
+          },
+          "lessons_completed": {
+            "title": "Lessons Completed",
+            "type": "integer"
+          },
+          "remember_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remember Ratio"
+          },
+          "reviews_total": {
+            "title": "Reviews Total",
+            "type": "integer"
+          },
+          "streak_days": {
+            "title": "Streak Days",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "expressions_shown",
+          "expressions_completed",
+          "lessons_completed",
+          "reviews_total",
+          "remember_ratio",
+          "due_count",
+          "streak_days"
+        ],
+        "title": "StatsOverviewOut",
+        "type": "object"
+      },
+      "StatsProgressOut": {
+        "description": "Daily activity for the recent period.",
+        "properties": {
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DayActivityOut"
+            },
+            "title": "Days",
+            "type": "array"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "title": "StatsProgressOut",
+        "type": "object"
+      },
+      "Topic": {
+        "description": "Interest topics used to pick lesson material.",
+        "enum": [
+          "everyday",
+          "work",
+          "travel",
+          "technology",
+          "business",
+          "science",
+          "culture",
+          "sport",
+          "movies",
+          "music",
+          "games"
+        ],
+        "title": "Topic",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "title": "ai-lexi-loop",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/v1/expressions/{expression_id}/explain": {
+      "post": {
+        "description": "AI explanation of one served expression, tuned to the profile.\n\nError paths return a JSONResponse directly so the tracked\ntutor_explained event survives the request transaction.",
+        "operationId": "explain_expression_api_v1_expressions__expression_id__explain_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expression_id",
+            "required": true,
+            "schema": {
+              "title": "Expression Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExplanationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Explain Expression",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/lessons": {
+      "post": {
+        "description": "Build a new lesson from the user's profile.\n\nReturns cards, or the same shape with ``unavailable_reason`` set when\nnothing new matches the profile (topics, level or exhausted\ndictionary).",
+        "operationId": "create_lesson_api_v1_lessons_post",
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Lesson",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/profile": {
+      "get": {
+        "description": "Return the user's profile.",
+        "operationId": "get_profile_api_v1_profile_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Profile",
+        "tags": [
+          "api-v1"
+        ]
+      },
+      "patch": {
+        "description": "Change individual profile settings.",
+        "operationId": "patch_profile_api_v1_profile_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Patch Profile",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/reviews/due": {
+      "get": {
+        "description": "Cards whose review is due, oldest first (bounded by the batch size).",
+        "operationId": "due_reviews_api_v1_reviews_due_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DueReviewsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Due Reviews",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/reviews/{expression_id}/answer": {
+      "post": {
+        "description": "Apply one spaced-repetition answer.\n\nEach call is one answer: clients send it exactly once per card, the\nsame way Telegram answers once per button press.",
+        "operationId": "answer_review_api_v1_reviews__expression_id__answer_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "expression_id",
+            "required": true,
+            "schema": {
+              "title": "Expression Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewAnswerIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewAnswerOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Answer Review",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/stats/overview": {
+      "get": {
+        "description": "Headline learning statistics of the authenticated user.",
+        "operationId": "stats_overview_api_v1_stats_overview_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsOverviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stats Overview",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/stats/progress": {
+      "get": {
+        "description": "Daily activity for the last 30 days.",
+        "operationId": "stats_progress_api_v1_stats_progress_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StatsProgressOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stats Progress",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/tutor/chat": {
+      "get": {
+        "description": "All tutor chat dialogs of the caller, newest first.",
+        "operationId": "list_tutor_chats_api_v1_tutor_chat_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ChatConversationOut"
+                  },
+                  "title": "Response List Tutor Chats Api V1 Tutor Chat Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Tutor Chats",
+        "tags": [
+          "api-v1"
+        ]
+      },
+      "post": {
+        "description": "Create or resume the caller's active tutor chat dialog.\n\nLanguages and CEFR level come from the authenticated user's profile.\nNever creates a second active dialog.",
+        "operationId": "start_tutor_chat_api_v1_tutor_chat_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ChatStartIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Start"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatConversationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start Tutor Chat",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/tutor/chat/active": {
+      "get": {
+        "description": "The caller's active tutor chat dialog, or 404.",
+        "operationId": "get_active_tutor_chat_api_v1_tutor_chat_active_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatConversationOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Active Tutor Chat",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/tutor/chat/{conversation_id}": {
+      "delete": {
+        "description": "Delete the caller's dialog with its messages; foreign/missing → 404.",
+        "operationId": "delete_tutor_chat_api_v1_tutor_chat__conversation_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Delete Tutor Chat Api V1 Tutor Chat  Conversation Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Tutor Chat",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/tutor/chat/{conversation_id}/close": {
+      "post": {
+        "description": "Close the caller's active dialog; foreign/missing → 404, already\nclosed → 409.",
+        "operationId": "close_tutor_chat_api_v1_tutor_chat__conversation_id__close_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Close Tutor Chat",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/tutor/chat/{conversation_id}/messages": {
+      "get": {
+        "description": "Messages of the caller's dialog, chronological; foreign/missing → 404.",
+        "operationId": "get_tutor_chat_history_api_v1_tutor_chat__conversation_id__messages_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatHistoryOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Tutor Chat History",
+        "tags": [
+          "api-v1"
+        ]
+      },
+      "post": {
+        "description": "Send one message to the caller's active dialog.\n\nRequires an ``Idempotency-Key`` header; a replay returns the saved\nreply without a new LLM call and sets ``Idempotent-Replay: true``.",
+        "operationId": "send_tutor_chat_message_api_v1_tutor_chat__conversation_id__messages_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conversation_id",
+            "required": true,
+            "schema": {
+              "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatMessageIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatSendOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Send Tutor Chat Message",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/tutor/expressions/accept": {
+      "post": {
+        "description": "Accept the user's drafts: catalogue cards + SRS scheduling.\n\nOnly the caller's own drafts in ``draft`` status are processed;\nunknown or already-processed ids are reported in ``skipped``.",
+        "operationId": "accept_expressions_api_v1_tutor_expressions_accept_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AcceptOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Accept Expressions",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/tutor/expressions/generate": {
+      "post": {
+        "description": "Generate personal expression drafts for the user.\n\nDrafts are private until accepted; identical candidates (in the\ncatalogue or among the user's drafts) are filtered out\ndeterministically.",
+        "operationId": "generate_expressions_api_v1_tutor_expressions_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GeneratedOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Generate Expressions",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/health": {
+      "get": {
+        "description": "Liveness probe: the process is up and serving requests.",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Health Health Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health"
+      }
+    },
+    "/ready": {
+      "get": {
+        "description": "Readiness probe: report the state of every runtime dependency.",
+        "operationId": "ready_ready_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Ready"
+      }
+    }
+  }
+}

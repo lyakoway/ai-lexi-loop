@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # uv updates uv.lock (pyproject.toml version pins are not touched —
+  # dependabot-core#12788).
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+  - package-ecosystem: "docker"
+    directory: "/"
+    schedule:
+      interval: "weekly"

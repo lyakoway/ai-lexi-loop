@@ -12,7 +12,10 @@ uv run ruff check .
 echo "==> mypy"
 uv run mypy .
 
-echo "==> pytest"
-uv run pytest
+echo "==> pre-commit (all hooks)"
+uv run pre-commit run --all-files
+
+echo "==> pytest (coverage ratchet)"
+uv run pytest -q --cov --cov-report=term-missing
 
 echo "All checks passed."

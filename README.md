@@ -431,10 +431,19 @@ uv run black .             # форматирование
 uv run black --check .     # проверка форматирования без изменений
 uv run ruff check .        # линтер
 uv run mypy .              # статическая типизация (strict)
-uv run pytest              # тесты (610)
+uv run pytest              # тесты (611)
+uv run pytest -q --cov --cov-report=term-missing   # с coverage-храповиком (fail_under = 88)
 ./scripts/check_all.sh     # всё перечисленное одной командой
 uv run pre-commit run --all-files   # все 9 хуков
 ```
+
+Контракт HTTP API защищён снимком: `tests/contract/openapi.json` должен
+совпадать со схемой приложения (расхождение валит тест; обновление —
+аддитивное и в том же коммите: `UPDATE_API_SNAPSHOT=1 uv run pytest
+tests/contract`). В CI три джобы: `checks` (black, ruff, mypy, pytest с
+coverage на Python 3.12 и 3.13), `pre-commit`, `docker` (сборка образа →
+миграции → `/health` и `/ready`); Dependabot обновляет `uv.lock`,
+actions и Dockerfile еженедельно.
 
 ### Тесты
 
