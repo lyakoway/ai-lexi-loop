@@ -1,7 +1,7 @@
 # Runtime image for the application (API + Telegram bot + migrations CLI).
 # uv installs dependencies from the lock file, so the image is reproducible.
 
-FROM python:3.13-slim-bookworm
+FROM python:3.15-slim-bookworm
 
 COPY --from=ghcr.io/astral-sh/uv:0.11.26 /uv /uvx /bin/
 
