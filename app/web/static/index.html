@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Lexi Loop — тренажёр языка: уроки, интервальные повторения и расписание занятий.">
+  <title>Lexi Loop</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <!--
+    The web client shell. There is no inline script and no inline style
+    here on purpose: the page is served with a Content-Security-Policy
+    that allows scripts and styles from this origin only, and a test
+    keeps this file that way. Everything is rendered by app.js.
+  -->
+  <div id="app" class="app-root">
+    <main class="boot">Lexi Loop загружается…</main>
+  </div>
+  <noscript>
+    <p class="noscript-note">Для работы сайта нужен включённый JavaScript.</p>
+  </noscript>
+  <div id="toasts" class="toasts"></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>

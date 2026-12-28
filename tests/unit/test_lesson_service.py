@@ -9,7 +9,11 @@ from app.repositories import (
     ExpressionProgressRepository,
     ExpressionRepository,
 )
-from app.services.analytics import AnalyticsService  # noqa: F401
+from app.services.analytics import (  # noqa: F401
+    EXPRESSION_COMPLETED,
+    LESSON_COMPLETED,
+    AnalyticsService,
+)
 from app.services.lessons import (
     DEFAULT_UNKNOWN_LEVEL,
     LessonPlan,
@@ -173,6 +177,33 @@ async def test_finish_lesson_marks_progress() -> None:
 
     progress_repository.mark_completed.assert_awaited_once_with(11, [1, 2])
     assert completed == 2
+
+
+async def test_finish_lesson_records_the_completion_events_once() -> None:
+    progress_repository = AsyncMock(spec=ExpressionProgressRepository)
+    progress_repository.mark_completed.return_value = 2
+    analytics = AsyncMock()
+
+    await LessonService(
+        AsyncMock(spec=ExpressionRepository), progress_repository, analytics
+    ).finish_lesson(11, [1, 2], lesson_ref="abc", duration_seconds=30)
+
+    names = [call.args[1] for call in analytics.track.await_args_list]
+    assert names == [EXPRESSION_COMPLETED, EXPRESSION_COMPLETED, LESSON_COMPLETED]
+
+
+async def test_finish_lesson_with_nothing_to_complete_records_no_events() -> None:
+    """A retried request for a finished lesson is not a second lesson."""
+    progress_repository = AsyncMock(spec=ExpressionProgressRepository)
+    progress_repository.mark_completed.return_value = 0
+    analytics = AsyncMock()
+
+    completed = await LessonService(
+        AsyncMock(spec=ExpressionRepository), progress_repository, analytics
+    ).finish_lesson(11, [1, 2])
+
+    assert completed == 0
+    analytics.track.assert_not_awaited()
 
 
 def test_default_unknown_level_is_a2() -> None:

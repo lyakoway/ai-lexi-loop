@@ -142,3 +142,62 @@ def test_chat_claim_timeout_rejects_manual_value_below_budget() -> None:
             llm_retry_attempts=2,
             llm_chat_claim_timeout_seconds=5,
         )
+
+
+# ---------------------------------------------------------------------------
+# Web client (Stage 9.1)
+# ---------------------------------------------------------------------------
+
+
+def test_web_base_url_is_off_by_default() -> None:
+    assert make_settings().web_base_url == ""
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "https://lexi.example.com",
+        "https://lexi.example.com/",
+        "http://localhost:8010",
+        "http://127.0.0.1:8010",
+    ],
+)
+def test_web_base_url_accepts_an_origin(raw: str) -> None:
+    settings = make_settings(web_base_url=raw)
+    assert settings.web_base_url == raw.rstrip("/")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        "lexi.example.com",  # no scheme
+        "ftp://lexi.example.com",
+        "https://lexi.example.com/app",  # the site is served at the root
+        "https://lexi.example.com/?token=x",
+        "https://lexi.example.com/#token=x",
+        "https://lexi example.com",
+        "https://",
+    ],
+)
+def test_web_base_url_rejects_anything_else(raw: str) -> None:
+    with pytest.raises(ValidationError, match="WEB_BASE_URL"):
+        make_settings(web_base_url=raw)
+
+
+def test_production_accepts_an_https_site() -> None:
+    settings = make_settings(
+        environment="production",
+        telegram_bot_token="123:abc",
+        web_base_url="https://lexi.example.com",
+    )
+    assert settings.web_base_url == "https://lexi.example.com"
+
+
+def test_production_rejects_a_plain_http_site() -> None:
+    """The /web login link carries a personal token."""
+    with pytest.raises(ValidationError, match="https"):
+        make_settings(
+            environment="production",
+            telegram_bot_token="123:abc",
+            web_base_url="http://lexi.example.com",
+        )

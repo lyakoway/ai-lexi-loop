@@ -44,6 +44,10 @@ class UserService:
         """Return the internal user by id."""
         return await self._repository.get_by_id(user_id)
 
+    async def get_identity_providers(self, user_id: int) -> list[str]:
+        """Providers of the sign-in identities linked to the user."""
+        return await self._repository.list_identity_providers(user_id)
+
     async def link_telegram(self, user_id: int, telegram_user_id: int) -> None:
         """Attach a Telegram identity to an existing internal user.
 

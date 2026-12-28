@@ -25,6 +25,16 @@ class UserRepository:
             result = await self._session.execute(select(User).where(User.id == user_id))
             return result.scalar_one_or_none()
 
+    async def list_identity_providers(self, user_id: int) -> list[str]:
+        """Providers of every sign-in identity linked to the user."""
+        async with wrap_storage_errors():
+            result = await self._session.execute(
+                select(UserIdentity.provider)
+                .where(UserIdentity.user_id == user_id)
+                .order_by(UserIdentity.id)
+            )
+            return [str(row[0]) for row in result.all()]
+
     async def get_by_identity(
         self, provider: str, provider_user_id: str
     ) -> tuple[User, UserIdentity] | None:

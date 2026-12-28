@@ -3,13 +3,20 @@
 Every endpoint requires a personal bearer token and operates only on
 the authenticated user's data; ownership is enforced inside services by
 user_id-scoped queries. Business logic is shared with Telegram handlers
-one-to-one — no duplication.
+one-to-one — no duplication. The web client (Stage 9.1) is one of these
+clients: it adds what a browser session needs (profile setup, lesson
+completion, logout) and changes nothing that earlier clients rely on.
 """
+
+import logging
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Response, status
 from fastapi.responses import JSONResponse
+from pydantic import StringConstraints
 
 from app.api.deps import (
+    BearerCredentials,
     ChatDep,
     CurrentUserId,
     GenerationDep,
@@ -17,13 +24,20 @@ from app.api.deps import (
     LessonDep,
     ProfileDep,
     ReviewDep,
+    SessionDep,
     StatsDep,
     TutorDep,
+    UserDep,
 )
+from app.bot import texts as bot_texts
 from app.db.models import Expression, Profile, TutorConversation, TutorMessage
+from app.domain.languages import get_language_profile, supported_target_languages
+from app.domain.profile import POPULAR_TIMEZONES, Accent, LearningGoal, Level, Topic
+from app.repositories import ApiTokenRepository
 from app.schemas.api import (
     AcceptIn,
     AcceptOut,
+    AccountOut,
     ChatConversationOut,
     ChatHistoryOut,
     ChatMessageIn,
@@ -35,15 +49,23 @@ from app.schemas.api import (
     GeneratedOut,
     GenerateIn,
     LessonCardOut,
+    LessonFinishIn,
+    LessonFinishOut,
     LessonOut,
+    ProfileOptionOut,
+    ProfileOptionsOut,
     ProfileOut,
     ReviewAnswerIn,
     ReviewAnswerOut,
+    ReviewCompleteIn,
     StatsOverviewOut,
     StatsProgressOut,
 )
-from app.schemas.profile import ProfileUpdate
-from app.services import ProfileNotConfiguredError
+from app.schemas.profile import ProfileCreate, ProfileUpdate
+from app.services import (
+    ApiTokenService,
+    ProfileNotConfiguredError,
+)
 from app.services.lessons import LessonPlan
 from app.services.reviews import ReviewUnavailable
 from app.services.tutor import (
@@ -53,10 +75,30 @@ from app.services.tutor import (
 )
 from app.services.tutor.outputs import ExplanationOut
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/v1", tags=["api-v1"])
+
+#: Id of one built lesson: ``uuid4().hex[:12]`` in :mod:`app.services.lessons`.
+LessonRef = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{12}$")]
+
+#: Native languages the product serves today: the catalogue's
+#: translations and the interface are Russian.
+_NATIVE_LANGUAGES: tuple[str, ...] = ("ru",)
+
+#: The web client has no placement test: an unknown level means lessons
+#: start from the service default (A2), and the option says so.
+_UNKNOWN_LEVEL_LABEL = "Не знаю — начать с A2"
 
 
 def _card_out(expression: Expression) -> LessonCardOut:
+    """The API view of one card, with its display rules.
+
+    Which transcription lines a card shows is a property of the target
+    language (``LanguageProfile``, config), decided here once so that no
+    client carries language-specific rules.
+    """
+    language = get_language_profile(expression.language)
     return LessonCardOut(
         expression_id=expression.id,
         text=expression.text,
@@ -67,6 +109,11 @@ def _card_out(expression: Expression) -> LessonCardOut:
         example_translation=expression.example_translation,
         level=expression.level,
         topic=expression.topic,
+        language=expression.language,
+        show_ipa=language.show_ipa,
+        show_phonetic_hint=(
+            language.show_phonetic_hint and bool(expression.phonetic_hint_ru)
+        ),
     )
 
 
@@ -101,6 +148,71 @@ async def patch_profile(
         ) from None
 
 
+@router.put("/profile", response_model=ProfileOut)
+async def put_profile(
+    user_id: CurrentUserId, profiles: ProfileDep, data: ProfileCreate
+) -> Profile:
+    """Create the profile, or replace it as a whole (first setup, re-run).
+
+    Replacement keeps the same profile row, so learning progress is never
+    touched — the same guarantee as in the bot. Single-setting edits are
+    ``PATCH``.
+    """
+    return await profiles.save_profile(user_id, data, source="web")
+
+
+def _profile_options() -> ProfileOptionsOut:
+    """The values the profile form offers, with labels.
+
+    Languages come from the language registry and the rest from the
+    domain vocabularies: a new language or topic appears here without a
+    change. Labels are the product's single wording, shared with the
+    Telegram bot.
+    """
+
+    def option(value: str, label: str) -> ProfileOptionOut:
+        return ProfileOptionOut(value=value, label=label)
+
+    levels = [
+        option(level.value, bot_texts.LEVEL_VIEW_LABELS[level.value])
+        for level in Level
+        if level is not Level.UNKNOWN
+    ]
+    levels.append(option(Level.UNKNOWN.value, _UNKNOWN_LEVEL_LABEL))
+    return ProfileOptionsOut(
+        languages=[
+            option(
+                language.code,
+                bot_texts.LANGUAGE_LABELS.get(language.code, language.label),
+            )
+            for language in supported_target_languages()
+        ],
+        native_languages=[
+            option(code, bot_texts.LANGUAGE_LABELS[code]) for code in _NATIVE_LANGUAGES
+        ],
+        levels=levels,
+        goals=[
+            option(goal.value, bot_texts.GOAL_LABELS[goal.value])
+            for goal in LearningGoal
+        ],
+        topics=[
+            option(topic.value, bot_texts.TOPIC_LABELS[topic.value]) for topic in Topic
+        ],
+        accents=[
+            option(accent.value, bot_texts.ACCENT_LABELS[accent.value])
+            for accent in Accent
+        ],
+        timezones=[option(zone, zone) for zone in POPULAR_TIMEZONES],
+        field_labels=dict(bot_texts.FIELD_LABELS),
+    )
+
+
+@router.get("/profile/options", response_model=ProfileOptionsOut)
+async def get_profile_options(user_id: CurrentUserId) -> ProfileOptionsOut:
+    """Values and labels for the profile form (languages, levels, …)."""
+    return _profile_options()
+
+
 @router.post("/lessons", response_model=LessonOut, status_code=status.HTTP_201_CREATED)
 async def create_lesson(
     user_id: CurrentUserId, profiles: ProfileDep, lessons: LessonDep
@@ -120,6 +232,31 @@ async def create_lesson(
             expressions=[_card_out(expression) for expression in plan.expressions],
         )
     return LessonOut(unavailable_reason=plan.reason)
+
+
+@router.post("/lessons/{lesson_ref}/finish", response_model=LessonFinishOut)
+async def finish_lesson(
+    user_id: CurrentUserId,
+    lesson_ref: LessonRef,
+    finish: LessonFinishIn,
+    lessons: LessonDep,
+) -> LessonFinishOut:
+    """Complete the lesson: the cards the learner went through.
+
+    ``expression_ids`` are the cards actually viewed (a prefix of the
+    lesson), exactly what the Telegram flow sends on «Завершить урок».
+    Cards that are not the caller's are ignored by the user-scoped
+    update, and a repeated call for a finished lesson changes nothing.
+    """
+    completed = await lessons.finish_lesson(
+        user_id,
+        finish.expression_ids,
+        source="web",
+        lesson_ref=lesson_ref,
+        expressions_total=finish.expressions_total,
+        duration_seconds=finish.duration_seconds,
+    )
+    return LessonFinishOut(completed=completed)
 
 
 @router.get("/reviews/due", response_model=DueReviewsOut)
@@ -160,6 +297,27 @@ async def answer_review(
         ease_factor=update.ease_factor,
         next_review_at=update.next_review_at,
     )
+
+
+@router.post("/reviews/complete", status_code=status.HTTP_204_NO_CONTENT)
+async def complete_review(
+    user_id: CurrentUserId,
+    counts: ReviewCompleteIn,
+    reviews: ReviewDep,
+) -> Response:
+    """Record the summary of a finished review session.
+
+    Each answer is already stored by its own call; this writes the same
+    ``review_completed`` event the Telegram flow records at the end of
+    a session.
+    """
+    await reviews.complete_session(
+        user_id,
+        remembered=counts.remembered,
+        forgot=counts.forgot,
+        source="web",
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/stats/overview", response_model=StatsOverviewOut)
@@ -510,3 +668,33 @@ async def delete_tutor_chat(
             detail="Tutor chat dialog not found",
         )
     return {"status": "deleted"}
+
+
+# ---------------------------------------------------------------------------
+# Account (Stage 9.1)
+# ---------------------------------------------------------------------------
+
+
+@router.get("/account", response_model=AccountOut)
+async def get_account(user_id: CurrentUserId, users: UserDep) -> AccountOut:
+    """Ways of signing in that are linked to the caller's account.
+
+    Provider names only: external ids stay out of the API.
+    """
+    return AccountOut(identities=await users.get_identity_providers(user_id))
+
+
+@router.delete("/account/tokens/current", status_code=status.HTTP_204_NO_CONTENT)
+async def revoke_current_token(
+    user_id: CurrentUserId,
+    credentials: BearerCredentials,
+    session: SessionDep,
+) -> Response:
+    """Revoke the token this request was authenticated with (logout).
+
+    The token stops working before the response is sent; the caller's
+    other tokens are not affected.
+    """
+    await ApiTokenService(ApiTokenRepository(session)).revoke(credentials.credentials)
+    logger.info("revoked api token for user_id=%s", user_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

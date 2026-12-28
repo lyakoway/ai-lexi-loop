@@ -1,4 +1,4 @@
-"""Personal API tokens for non-Telegram clients (future Web Dashboard).
+"""Personal API tokens for non-Telegram clients: scripts, apps, the web client.
 
 Only the SHA-256 hash of a token is stored; the plaintext value is shown
 to the user exactly once when issued. A token authenticates as exactly

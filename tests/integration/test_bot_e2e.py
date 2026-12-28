@@ -13,19 +13,27 @@ from typing import Any
 import pytest
 import pytest_asyncio
 from aiogram import Dispatcher
+from aiogram.methods import SendMessage
+from aiogram.types import InlineKeyboardMarkup
+from asgi_lifespan import LifespanManager
+from httpx import ASGITransport, AsyncClient
 from sqlalchemy import func, select, text
 
+from app.api.app import create_app
+from app.bot import texts
 from app.bot.builder import create_dispatcher
 from app.db.models import Expression, TutorConversation
 from app.db.session import SessionFactory, session_scope
 from app.repositories import (
     AnalyticsRepository,
+    ApiTokenRepository,
     ProfileRepository,
     UserRepository,
 )
 from app.schemas.profile import ProfileCreate
 from app.services.analytics import AnalyticsService
 from app.services.profiles import ProfileService
+from app.services.tokens import ApiTokenService
 from tests.conftest import make_settings
 from tests.integration.bot_harness import (
     TELEGRAM_ID,
@@ -34,6 +42,7 @@ from tests.integration.bot_harness import (
     ScriptedLlmClient,
     install_error_capture,
 )
+from tests.integration.conftest import reset_database
 
 pytestmark = [
     pytest.mark.integration,
@@ -42,6 +51,9 @@ pytestmark = [
         reason="TEST_DATABASE_URL is not set; requires PostgreSQL",
     ),
 ]
+
+#: The site address the test dispatcher hands out in /web links.
+WEB_BASE_URL = "http://127.0.0.1:8010"
 
 
 async def make_learner(session: Any, *, telegram_id: int = TELEGRAM_ID) -> int:
@@ -105,7 +117,9 @@ def bot_dispatcher(
     handler_errors: list[BaseException],
 ) -> Dispatcher:
     """ONE dispatcher per process: module routers attach to a single parent."""
-    settings = make_settings(database_url=os.environ["TEST_DATABASE_URL"])
+    settings = make_settings(
+        database_url=os.environ["TEST_DATABASE_URL"], web_base_url=WEB_BASE_URL
+    )
     dispatcher = create_dispatcher(session_factory, llm, tts_provider, settings)
     install_error_capture(dispatcher, handler_errors)
     return dispatcher
@@ -277,3 +291,78 @@ async def test_token_message_contains_real_line_breaks(
     await bot_harness.message("/token")
     assert not bot_harness.new_errors
     assert "\\n" not in bot_harness.sent_texts()[-1]
+
+
+async def test_web_command_sends_a_login_link_the_site_accepts(
+    bot_harness: BotHarness, learner_id: int, session_factory: SessionFactory
+) -> None:
+    """/web mints a token for the internal user and hides it in the link."""
+    await bot_harness.message("/web")
+    assert not bot_harness.new_errors
+    sent = [call for call in bot_harness.session.calls if isinstance(call, SendMessage)]
+    assert sent[-1].text == texts.WEB_LINK_TEXT
+    markup = sent[-1].reply_markup
+    assert isinstance(markup, InlineKeyboardMarkup)
+    button = markup.inline_keyboard[0][0]
+    assert button.text == texts.BTN_OPEN_SITE
+    prefix = f"{WEB_BASE_URL}/#token="
+    assert button.url is not None and button.url.startswith(prefix), button.url
+    token = button.url[len(prefix) :]
+    # The link carries a credential of the internal user, not the Telegram id.
+    async with session_scope(session_factory) as session:
+        resolved = await ApiTokenService(ApiTokenRepository(session)).resolve_user_id(
+            token
+        )
+    assert resolved == learner_id
+
+    # And the site accepts it: the page and the API both answer.
+    app = create_app(make_settings(database_url=os.environ["TEST_DATABASE_URL"]))
+    async with LifespanManager(app):
+        transport = ASGITransport(app=app, raise_app_exceptions=False)
+        async with AsyncClient(transport=transport, base_url="http://test") as http:
+            page = await http.get("/")
+            account = await http.get(
+                "/api/v1/account", headers={"Authorization": f"Bearer {token}"}
+            )
+    assert page.status_code == 200
+    assert account.json() == {"identities": ["telegram"]}
+
+
+async def test_the_site_and_the_bot_are_one_account(
+    bot_harness: BotHarness, session_factory: SessionFactory
+) -> None:
+    """A profile set up on the site is what the bot's /lesson builds from."""
+    async with session_scope(session_factory) as session:
+        await reset_database(session)
+        user, _ = await UserRepository(session).get_or_create_by_identity(
+            "telegram", str(TELEGRAM_ID)
+        )
+        issued = await ApiTokenService(ApiTokenRepository(session)).issue(user.id)
+
+    app = create_app(make_settings(database_url=os.environ["TEST_DATABASE_URL"]))
+    async with LifespanManager(app):
+        transport = ASGITransport(app=app, raise_app_exceptions=False)
+        async with AsyncClient(transport=transport, base_url="http://test") as http:
+            setup = await http.put(
+                "/api/v1/profile",
+                headers={"Authorization": f"Bearer {issued.token}"},
+                json={
+                    "native_language": "ru",
+                    "target_language": "en",
+                    "level": "A2",
+                    "learning_goal": "travel",
+                    "topics": ["travel"],
+                    "preferred_accent": "us",
+                    "daily_study_minutes": 15,
+                    "new_items_per_day": 3,
+                    "lesson_time": "08:00",
+                    "review_time": "19:00",
+                    "timezone": "UTC",
+                },
+            )
+    assert setup.status_code == 200, setup.text
+
+    await bot_harness.message("/lesson")
+    assert not bot_harness.new_errors
+    sent = bot_harness.sent_texts()
+    assert sent and "Карточка 1 из" in sent[-1], sent

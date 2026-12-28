@@ -44,6 +44,24 @@ class ApiTokenRepository:
                 update(ApiToken).where(ApiToken.id == token_id).values(last_used_at=now)
             )
 
+    async def revoke_by_hash(self, token_hash: str, *, now: datetime) -> bool:
+        """Revoke the active token with this hash.
+
+        ``False`` when no active token has this hash — unknown, or
+        revoked already.
+        """
+        async with wrap_storage_errors():
+            result = await self._session.execute(
+                update(ApiToken)
+                .where(
+                    ApiToken.token_hash == token_hash,
+                    ApiToken.revoked_at.is_(None),
+                )
+                .values(revoked_at=now)
+                .returning(ApiToken.id)
+            )
+            return bool(result.all())
+
     async def count_for_user(self, user_id: int) -> int:
         """Number of non-revoked tokens of the user."""
         async with wrap_storage_errors():

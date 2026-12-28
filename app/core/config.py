@@ -7,6 +7,7 @@ repr output.
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import PostgresDsn, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -78,6 +79,33 @@ class Settings(BaseSettings):
     # None → calculated from the full LlmClient budget (initial + repair
     # attempts); a manual value below that budget is rejected at startup.
     llm_chat_claim_timeout_seconds: int | None = None
+    # Web client (Stage 9.1): public base URL of the site, e.g.
+    # "https://lexi.example.com". It only builds the bot's /web login
+    # link — the page itself is served either way. Empty = the bot answers
+    # that the web version is off.
+    web_base_url: str = ""
+
+    @field_validator("web_base_url")
+    @classmethod
+    def _validate_web_base_url(cls, value: str) -> str:
+        """An http(s) origin: no path, query or fragment."""
+        value = value.strip()
+        if not value:
+            return ""
+        parts = urlsplit(value)
+        valid = (
+            parts.scheme in ("http", "https")
+            and bool(parts.netloc)
+            and parts.path in ("", "/")
+            and not parts.query
+            and not parts.fragment
+        )
+        if not valid or any(character.isspace() for character in value):
+            raise ValueError(
+                "WEB_BASE_URL must be an http(s) address without a path, "
+                "query or fragment, e.g. https://lexi.example.com"
+            )
+        return value.rstrip("/")
 
     @field_validator("log_level")
     @classmethod
@@ -171,6 +199,20 @@ class Settings(BaseSettings):
                 raise ValueError(
                     f"TTS_ENABLED=true requires {', '.join(missing)} to be set"
                 )
+        return self
+
+    @model_validator(mode="after")
+    def _validate_production_web_url(self) -> "Settings":
+        """Login links carry a personal token: in production — https only."""
+        if (
+            self.is_production
+            and self.web_base_url
+            and not self.web_base_url.startswith("https://")
+        ):
+            raise ValueError(
+                "WEB_BASE_URL must use https in production "
+                "(the /web login link carries a personal token)"
+            )
         return self
 
     @model_validator(mode="after")

@@ -53,6 +53,9 @@ jobs:
       - name: mypy (types)
         run: uv run mypy .
 
+      - name: Web client unit tests (node, built-in test runner)
+        run: node --test tests/web/*.test.mjs
+
       - name: pytest (unit + integration, coverage ratchet)
         run: uv run pytest -q --cov --cov-report=term-missing
 
@@ -113,6 +116,9 @@ jobs:
             ai-lexi-loop:ci
           curl --retry 30 --retry-delay 2 --retry-connrefused -fsS http://localhost:8000/health
           curl --retry 30 --retry-delay 2 --retry-connrefused -fsS http://localhost:8000/ready
+          # The web client ships inside the image: its shell and its script.
+          curl -fsS http://localhost:8000/ | grep -q 'id="app"'
+          curl -fsS -o /dev/null http://localhost:8000/static/app.js
 
       - name: App logs (report)
         if: always()

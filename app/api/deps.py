@@ -2,9 +2,10 @@
 
 Authentication is real: a personal bearer token whose SHA-256 hash is
 stored in ``api_tokens``. Tokens are issued through the trusted
-Telegram channel today; the future Web login replaces the delivery
-mechanism, not this verification path. A Telegram ID sent by a client
-proves nothing and is never used for authentication.
+Telegram channel — as a raw value for API clients (``/token``) or inside
+the web client's login link (``/web``); the page keeps the token and is
+verified along this same path. A Telegram ID sent by a client proves
+nothing and is never used for authentication.
 """
 
 import re
@@ -73,17 +74,29 @@ async def get_session(
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
-async def get_current_user_id(
-    session: SessionDep,
+async def get_bearer_credentials(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
-) -> int:
-    """Resolve the bearer token to the internal user id, or 401."""
+) -> HTTPAuthorizationCredentials:
+    """The credentials the client presented, or 401 when there are none."""
     if credentials is None or not credentials.credentials:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Missing bearer token",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    return credentials
+
+
+BearerCredentials = Annotated[
+    HTTPAuthorizationCredentials, Depends(get_bearer_credentials)
+]
+
+
+async def get_current_user_id(
+    session: SessionDep,
+    credentials: BearerCredentials,
+) -> int:
+    """Resolve the bearer token to the internal user id, or 401."""
     token_service = ApiTokenService(ApiTokenRepository(session))
     user_id = await token_service.resolve_user_id(credentials.credentials)
     if user_id is None:

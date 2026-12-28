@@ -23,6 +23,7 @@ from app.bot.handlers import start as start_handlers
 from app.bot.handlers import stats_token as stats_token_handlers
 from app.bot.handlers import tts as tts_handlers
 from app.bot.handlers import tutor as tutor_handlers
+from app.bot.handlers import web as web_handlers
 from app.bot.middlewares.di import DbSessionMiddleware
 from app.core.config import Settings
 from app.db.session import SessionFactory
@@ -62,6 +63,7 @@ def create_dispatcher(
     dispatcher.include_router(quiz_handlers.router)
     dispatcher.include_router(placement_handlers.router)
     dispatcher.include_router(stats_token_handlers.router)
+    dispatcher.include_router(web_handlers.router)
     dispatcher.include_router(generate_handlers.router)
     dispatcher.include_router(navigation_handlers.router)
     dispatcher.include_router(lesson_handlers.router)

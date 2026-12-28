@@ -32,6 +32,8 @@ from app.integrations.llm.recorder import LlmCallRecorder
 from app.integrations.tts import build_tts_provider
 from app.integrations.tts.provider import TtsProvider
 from app.repositories import StorageError
+from app.web.routes import router as web_router
+from app.web.routes import static_files
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +57,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(ObservabilityMiddleware)
     app.include_router(health.router)
     app.include_router(v1.router)
+    # The web client: the page itself and its assets (not part of OpenAPI).
+    app.include_router(web_router)
+    app.mount("/static", static_files(), name="static")
     app.add_exception_handler(Exception, _unhandled_error_handler)
     app.add_exception_handler(StorageError, _storage_error_handler)
     app.get("/metrics", include_in_schema=False)(_metrics_endpoint)

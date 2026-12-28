@@ -12,6 +12,36 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.services.tutor.chat_outputs import ChatReplyOut
 
 
+class ProfileOptionOut(BaseModel):
+    """One selectable value and how the product names it."""
+
+    value: str
+    label: str
+
+
+class ProfileOptionsOut(BaseModel):
+    """Values offered by the profile form, each with a display label.
+
+    ``field_labels`` names the profile fields themselves (for form
+    captions and validation messages).
+    """
+
+    languages: list[ProfileOptionOut]
+    native_languages: list[ProfileOptionOut]
+    levels: list[ProfileOptionOut]
+    goals: list[ProfileOptionOut]
+    topics: list[ProfileOptionOut]
+    accents: list[ProfileOptionOut]
+    timezones: list[ProfileOptionOut]
+    field_labels: dict[str, str]
+
+
+class AccountOut(BaseModel):
+    """Sign-in identities linked to the account (provider names only)."""
+
+    identities: list[str]
+
+
 class ProfileOut(BaseModel):
     """The user's learning profile as seen by API clients."""
 
@@ -31,7 +61,13 @@ class ProfileOut(BaseModel):
 
 
 class LessonCardOut(BaseModel):
-    """One expression card inside a lesson or review session."""
+    """One expression card inside a lesson or review session.
+
+    ``show_ipa`` and ``show_phonetic_hint`` are display rules resolved
+    server-side from the language profile of the card (config, not client
+    code); they are optional with permissive defaults, so a client that
+    ignores them renders as before.
+    """
 
     expression_id: int
     text: str
@@ -42,6 +78,9 @@ class LessonCardOut(BaseModel):
     example_translation: str
     level: str
     topic: str
+    language: str = ""
+    show_ipa: bool = True
+    show_phonetic_hint: bool = True
 
 
 class LessonOut(BaseModel):
@@ -51,6 +90,26 @@ class LessonOut(BaseModel):
     used_default_level: bool = False
     expressions: list[LessonCardOut] = Field(default_factory=list)
     unavailable_reason: str | None = None
+
+
+class LessonFinishIn(BaseModel):
+    """The cards the learner went through in one lesson.
+
+    ``expression_ids`` is a prefix of the lesson (the cards actually
+    shown); ``expressions_total`` and ``duration_seconds`` are optional
+    analytics of the same lesson. One session is at most
+    ``new_items_per_day`` (20) cards; 50 leaves headroom.
+    """
+
+    expression_ids: list[int] = Field(min_length=1, max_length=50)
+    expressions_total: int | None = Field(default=None, ge=1, le=50)
+    duration_seconds: float | None = Field(default=None, ge=0, le=86400)
+
+
+class LessonFinishOut(BaseModel):
+    """How many of the sent cards this call completed."""
+
+    completed: int
 
 
 class DueReviewsOut(BaseModel):
@@ -73,6 +132,17 @@ class ReviewAnswerOut(BaseModel):
     interval_days: int
     ease_factor: float
     next_review_at: datetime
+
+
+class ReviewCompleteIn(BaseModel):
+    """Answer counts of one finished review session (analytics only).
+
+    Answers are already stored by their own calls; this records the
+    summary event the Telegram flow writes at the end of a session.
+    """
+
+    remembered: int = Field(ge=0, le=50)
+    forgot: int = Field(ge=0, le=50)
 
 
 class StatsOverviewOut(BaseModel):

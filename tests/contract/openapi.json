@@ -54,6 +54,23 @@
         "title": "AcceptOut",
         "type": "object"
       },
+      "AccountOut": {
+        "description": "Sign-in identities linked to the account (provider names only).",
+        "properties": {
+          "identities": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Identities",
+            "type": "array"
+          }
+        },
+        "required": [
+          "identities"
+        ],
+        "title": "AccountOut",
+        "type": "object"
+      },
       "ChatConversationOut": {
         "description": "A tutor chat dialog as visible to its owner.\n\nInternal claim columns (generation_started_at / generation_claim_id /\nlast_generation_at) are deliberately excluded: they are scheduling\ninternals, not user-facing data.",
         "properties": {
@@ -626,7 +643,7 @@
         "type": "string"
       },
       "LessonCardOut": {
-        "description": "One expression card inside a lesson or review session.",
+        "description": "One expression card inside a lesson or review session.\n\n``show_ipa`` and ``show_phonetic_hint`` are display rules resolved\nserver-side from the language profile of the card (config, not client\ncode); they are optional with permissive defaults, so a client that\nignores them renders as before.",
         "properties": {
           "example": {
             "title": "Example",
@@ -644,6 +661,11 @@
             "title": "Ipa",
             "type": "string"
           },
+          "language": {
+            "default": "",
+            "title": "Language",
+            "type": "string"
+          },
           "level": {
             "title": "Level",
             "type": "string"
@@ -651,6 +673,16 @@
           "phonetic_hint_ru": {
             "title": "Phonetic Hint Ru",
             "type": "string"
+          },
+          "show_ipa": {
+            "default": true,
+            "title": "Show Ipa",
+            "type": "boolean"
+          },
+          "show_phonetic_hint": {
+            "default": true,
+            "title": "Show Phonetic Hint",
+            "type": "boolean"
           },
           "text": {
             "title": "Text",
@@ -677,6 +709,65 @@
           "topic"
         ],
         "title": "LessonCardOut",
+        "type": "object"
+      },
+      "LessonFinishIn": {
+        "description": "The cards the learner went through in one lesson.\n\n``expression_ids`` is a prefix of the lesson (the cards actually\nshown); ``expressions_total`` and ``duration_seconds`` are optional\nanalytics of the same lesson. One session is at most\n``new_items_per_day`` (20) cards; 50 leaves headroom.",
+        "properties": {
+          "duration_seconds": {
+            "anyOf": [
+              {
+                "maximum": 86400.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration Seconds"
+          },
+          "expression_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Expression Ids",
+            "type": "array"
+          },
+          "expressions_total": {
+            "anyOf": [
+              {
+                "maximum": 50.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expressions Total"
+          }
+        },
+        "required": [
+          "expression_ids"
+        ],
+        "title": "LessonFinishIn",
+        "type": "object"
+      },
+      "LessonFinishOut": {
+        "description": "How many of the sent cards this call completed.",
+        "properties": {
+          "completed": {
+            "title": "Completed",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "completed"
+        ],
+        "title": "LessonFinishOut",
         "type": "object"
       },
       "LessonOut": {
@@ -745,6 +836,171 @@
           "lines"
         ],
         "title": "MiniDialogueOut",
+        "type": "object"
+      },
+      "ProfileCreate": {
+        "additionalProperties": false,
+        "description": "A complete profile as confirmed by the user.",
+        "properties": {
+          "daily_study_minutes": {
+            "maximum": 120.0,
+            "minimum": 5.0,
+            "title": "Daily Study Minutes",
+            "type": "integer"
+          },
+          "learning_goal": {
+            "$ref": "#/components/schemas/LearningGoal"
+          },
+          "lesson_time": {
+            "format": "time",
+            "title": "Lesson Time",
+            "type": "string"
+          },
+          "level": {
+            "$ref": "#/components/schemas/Level"
+          },
+          "native_language": {
+            "pattern": "^[a-z]{2,8}$",
+            "title": "Native Language",
+            "type": "string"
+          },
+          "new_items_per_day": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "New Items Per Day",
+            "type": "integer"
+          },
+          "preferred_accent": {
+            "$ref": "#/components/schemas/Accent"
+          },
+          "review_time": {
+            "format": "time",
+            "title": "Review Time",
+            "type": "string"
+          },
+          "target_language": {
+            "pattern": "^[a-z]{2,8}$",
+            "title": "Target Language",
+            "type": "string"
+          },
+          "timezone": {
+            "title": "Timezone",
+            "type": "string"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/Topic"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "native_language",
+          "target_language",
+          "level",
+          "learning_goal",
+          "topics",
+          "preferred_accent",
+          "daily_study_minutes",
+          "new_items_per_day",
+          "lesson_time",
+          "review_time",
+          "timezone"
+        ],
+        "title": "ProfileCreate",
+        "type": "object"
+      },
+      "ProfileOptionOut": {
+        "description": "One selectable value and how the product names it.",
+        "properties": {
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "value": {
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "value",
+          "label"
+        ],
+        "title": "ProfileOptionOut",
+        "type": "object"
+      },
+      "ProfileOptionsOut": {
+        "description": "Values offered by the profile form, each with a display label.\n\n``field_labels`` names the profile fields themselves (for form\ncaptions and validation messages).",
+        "properties": {
+          "accents": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOptionOut"
+            },
+            "title": "Accents",
+            "type": "array"
+          },
+          "field_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Field Labels",
+            "type": "object"
+          },
+          "goals": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOptionOut"
+            },
+            "title": "Goals",
+            "type": "array"
+          },
+          "languages": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOptionOut"
+            },
+            "title": "Languages",
+            "type": "array"
+          },
+          "levels": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOptionOut"
+            },
+            "title": "Levels",
+            "type": "array"
+          },
+          "native_languages": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOptionOut"
+            },
+            "title": "Native Languages",
+            "type": "array"
+          },
+          "timezones": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOptionOut"
+            },
+            "title": "Timezones",
+            "type": "array"
+          },
+          "topics": {
+            "items": {
+              "$ref": "#/components/schemas/ProfileOptionOut"
+            },
+            "title": "Topics",
+            "type": "array"
+          }
+        },
+        "required": [
+          "languages",
+          "native_languages",
+          "levels",
+          "goals",
+          "topics",
+          "accents",
+          "timezones",
+          "field_labels"
+        ],
+        "title": "ProfileOptionsOut",
         "type": "object"
       },
       "ProfileOut": {
@@ -1002,6 +1258,29 @@
         "title": "ReviewAnswerOut",
         "type": "object"
       },
+      "ReviewCompleteIn": {
+        "description": "Answer counts of one finished review session (analytics only).\n\nAnswers are already stored by their own calls; this records the\nsummary event the Telegram flow writes at the end of a session.",
+        "properties": {
+          "forgot": {
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Forgot",
+            "type": "integer"
+          },
+          "remembered": {
+            "maximum": 50.0,
+            "minimum": 0.0,
+            "title": "Remembered",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "remembered",
+          "forgot"
+        ],
+        "title": "ReviewCompleteIn",
+        "type": "object"
+      },
       "StatsOverviewOut": {
         "description": "Headline learning stats.",
         "properties": {
@@ -1142,6 +1421,53 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/account": {
+      "get": {
+        "description": "Ways of signing in that are linked to the caller's account.\n\nProvider names only: external ids stay out of the API.",
+        "operationId": "get_account_api_v1_account_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Account",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/account/tokens/current": {
+      "delete": {
+        "description": "Revoke the token this request was authenticated with (logout).\n\nThe token stops working before the response is sent; the caller's\nother tokens are not affected.",
+        "operationId": "revoke_current_token_api_v1_account_tokens_current_delete",
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Revoke Current Token",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
     "/api/v1/expressions/{expression_id}/explain": {
       "post": {
         "description": "AI explanation of one served expression, tuned to the profile.\n\nError paths return a JSONResponse directly so the tracked\ntutor_explained event survives the request transaction.",
@@ -1217,6 +1543,65 @@
         ]
       }
     },
+    "/api/v1/lessons/{lesson_ref}/finish": {
+      "post": {
+        "description": "Complete the lesson: the cards the learner went through.\n\n``expression_ids`` are the cards actually viewed (a prefix of the\nlesson), exactly what the Telegram flow sends on «Завершить урок».\nCards that are not the caller's are ignored by the user-scoped\nupdate, and a repeated call for a finished lesson changes nothing.",
+        "operationId": "finish_lesson_api_v1_lessons__lesson_ref__finish_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lesson_ref",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{12}$",
+              "title": "Lesson Ref",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LessonFinishIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonFinishOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Finish Lesson",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
     "/api/v1/profile": {
       "get": {
         "description": "Return the user's profile.",
@@ -1284,6 +1669,118 @@
           }
         ],
         "summary": "Patch Profile",
+        "tags": [
+          "api-v1"
+        ]
+      },
+      "put": {
+        "description": "Create the profile, or replace it as a whole (first setup, re-run).\n\nReplacement keeps the same profile row, so learning progress is never\ntouched — the same guarantee as in the bot. Single-setting edits are\n``PATCH``.",
+        "operationId": "put_profile_api_v1_profile_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProfileCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Put Profile",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/profile/options": {
+      "get": {
+        "description": "Values and labels for the profile form (languages, levels, …).",
+        "operationId": "get_profile_options_api_v1_profile_options_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProfileOptionsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Profile Options",
+        "tags": [
+          "api-v1"
+        ]
+      }
+    },
+    "/api/v1/reviews/complete": {
+      "post": {
+        "description": "Record the summary of a finished review session.\n\nEach answer is already stored by its own call; this writes the same\n``review_completed`` event the Telegram flow records at the end of\na session.",
+        "operationId": "complete_review_api_v1_reviews_complete_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewCompleteIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Complete Review",
         "tags": [
           "api-v1"
         ]

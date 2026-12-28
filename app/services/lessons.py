@@ -190,8 +190,16 @@ class LessonService:
         expressions_total: int | None = None,
         duration_seconds: float | None = None,
     ) -> int:
-        """Mark the shown expressions as completed; return the count."""
+        """Mark the shown expressions as completed; return the count.
+
+        Nothing to complete (a retried request, or cards that are not
+        the user's) records no events: finishing the same lesson twice
+        must not count as two lessons.
+        """
         completed = await self._progress.mark_completed(user_id, expression_ids)
+        if completed == 0:
+            logger.info("finish lesson for user_id=%s: nothing to complete", user_id)
+            return 0
         logger.info(
             "finished lesson for user_id=%s: %s expressions completed",
             user_id,
