@@ -43,6 +43,30 @@ TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "")
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
+#: Every table ``reset_database`` truncates, in one place so the
+#: coverage meta-test (``test_reset_database_coverage.py``) can verify
+#: no user-bound table is missed. ``TRUNCATE ... RESTART IDENTITY
+#: CASCADE`` also reaches tables that merely reference these (tutor
+#: conversations and messages via ``users``), so the list names the
+#: roots; ``analytics_events`` is here explicitly because its
+#: ``user_id`` has no foreign key. New tables: either a foreign key to
+#: one of these, or an entry in this list.
+TRUNCATE_TABLES = frozenset(
+    {
+        "analytics_events",
+        "api_tokens",
+        "user_identities",
+        "expression_progress",
+        "profiles",
+        "users",
+        "expressions",
+        "tts_calls",
+        "tts_audio",
+        "quiz_evaluations",
+        "chat_idempotency_keys",
+    }
+)
+
 
 def _alembic_config() -> Config:
     config = Config(str(PROJECT_ROOT / "alembic.ini"))
@@ -92,14 +116,13 @@ async def reset_database(session: AsyncSession) -> None:
     """Truncate every user-bound table and re-seed the dictionary.
 
     Ids restart at 1, so events, tokens or progress of previous tests
-    never leak into the next one.
+    never leak into the next one. The table list lives in
+    ``TRUNCATE_TABLES``; ``CASCADE`` covers tables referencing it
+    transitively (tutor chats via ``users``).
     """
     await session.execute(
         text(
-            "TRUNCATE analytics_events, api_tokens, user_identities, "
-            "expression_progress, profiles, users, expressions, "
-            "tts_calls, tts_audio, quiz_evaluations, chat_idempotency_keys "
-            "RESTART IDENTITY CASCADE"
+            f"TRUNCATE {', '.join(sorted(TRUNCATE_TABLES))} " "RESTART IDENTITY CASCADE"
         )
     )
     await seed_expressions(session)

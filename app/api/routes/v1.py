@@ -11,7 +11,7 @@ completion, logout) and changes nothing that earlier clients rely on.
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Response, status
+from fastapi import APIRouter, HTTPException, Query, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import StringConstraints
 
@@ -541,10 +541,12 @@ async def start_tutor_chat(
 
 @router.get("/tutor/chat", response_model=list[ChatConversationOut])
 async def list_tutor_chats(
-    user_id: CurrentUserId, chats: ChatDep
+    user_id: CurrentUserId,
+    chats: ChatDep,
+    limit: Annotated[int, Query(ge=1, le=200)] = 50,
 ) -> list[ChatConversationOut]:
-    """All tutor chat dialogs of the caller, newest first."""
-    conversations = await chats.list_chats(user_id)
+    """The caller's tutor chat dialogs, newest first, at most ``limit``."""
+    conversations = await chats.list_chats(user_id, limit=limit)
     return [_chat_conversation_out(conversation) for conversation in conversations]
 
 
@@ -570,15 +572,20 @@ async def get_tutor_chat_history(
     user_id: CurrentUserId,
     conversation_id: int,
     chats: ChatDep,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ) -> ChatHistoryOut:
-    """Messages of the caller's dialog, chronological; foreign/missing → 404."""
+    """Messages of the caller's dialog, chronological, at most ``limit``.
+
+    A dialog holds at most 100 messages (auto-closed at the limit), so
+    the default returns everything, as before; foreign/missing → 404.
+    """
     conversation = await chats.get_chat(user_id, conversation_id)
     if conversation is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Tutor chat dialog not found",
         )
-    messages = await chats.get_history(user_id, conversation_id)
+    messages = await chats.get_history(user_id, conversation_id, limit=limit)
     return ChatHistoryOut(
         conversation_id=conversation_id,
         messages=[_chat_message_out(message) for message in messages],

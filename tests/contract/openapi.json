@@ -1927,8 +1927,22 @@
     },
     "/api/v1/tutor/chat": {
       "get": {
-        "description": "All tutor chat dialogs of the caller, newest first.",
+        "description": "The caller's tutor chat dialogs, newest first, at most ``limit``.",
         "operationId": "list_tutor_chats_api_v1_tutor_chat_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -1943,6 +1957,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -2135,7 +2159,7 @@
     },
     "/api/v1/tutor/chat/{conversation_id}/messages": {
       "get": {
-        "description": "Messages of the caller's dialog, chronological; foreign/missing → 404.",
+        "description": "Messages of the caller's dialog, chronological, at most ``limit``.\n\nA dialog holds at most 100 messages (auto-closed at the limit), so\nthe default returns everything, as before; foreign/missing → 404.",
         "operationId": "get_tutor_chat_history_api_v1_tutor_chat__conversation_id__messages_get",
         "parameters": [
           {
@@ -2144,6 +2168,18 @@
             "required": true,
             "schema": {
               "title": "Conversation Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
               "type": "integer"
             }
           }

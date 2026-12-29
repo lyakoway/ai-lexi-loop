@@ -269,15 +269,34 @@ class GenerationService:
         drafts = await self._drafts.get_by_ids(user_id, draft_ids)
         drafts_by_id = {draft.id: draft for draft in drafts}
 
+        # One lookup instead of one per draft: which draft texts already
+        # exist somewhere in the catalogue (any owner). Only those need
+        # the precise shared-card lookup below; the rest can insert
+        # right away.
+        texts_by_language: dict[str, list[str]] = {}
+        for draft_id in draft_ids:
+            draft = drafts_by_id.get(draft_id)
+            if draft is not None and draft.status == "draft":
+                texts_by_language.setdefault(draft.language, []).append(draft.text)
+        existing_by_language = {
+            language: await self._expressions.find_existing_texts(language, texts)
+            for language, texts in texts_by_language.items()
+        }
+
         for draft_id in draft_ids:
             draft = drafts_by_id.get(draft_id)
             if draft is None or draft.status != "draft":
                 result.skipped_ids.append(draft_id)
                 continue
 
-            existing = await self._expressions.get_by_language_and_text(
-                draft.language, draft.text
-            )
+            existing = None
+            if draft.text.lower() in existing_by_language.get(draft.language, set()):
+                # Only owner-less cards are reusable (see the repository);
+                # a personal-card match falls through to a new own card,
+                # as before.
+                existing = await self._expressions.get_by_language_and_text(
+                    draft.language, draft.text
+                )
             if existing is not None:
                 # Same expression already exists (shared catalogue or
                 # the user's own earlier card): learn that card instead

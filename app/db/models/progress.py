@@ -17,6 +17,7 @@ from sqlalchemy import (
     Float,
     ForeignKey,
     Identity,
+    Index,
     Integer,
     UniqueConstraint,
     func,
@@ -37,6 +38,14 @@ class ExpressionProgress(Base):
             "expression_id",
             name="uq_expression_progress_user_id_expression_id",
         ),
+        # Hot paths (names mirrored by migration 0014): the review queue
+        # and the "what has this user already seen" filter.
+        Index(
+            "ix_expression_progress_user_next_review",
+            "user_id",
+            "next_review_at",
+        ),
+        Index("ix_expression_progress_user_shown_at", "user_id", "shown_at"),
     )
 
     id: Mapped[int] = mapped_column(

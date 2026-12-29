@@ -435,3 +435,74 @@ async def test_openapi_registers_chat_paths_and_key_header(
     assert "bearerAuth" in str(schema.get("components", {})) or schema.get(
         "components", {}
     ).get("securitySchemes")
+
+
+async def test_list_honours_the_limit(api: Any) -> None:
+    """Three dialogs: the default keeps them all, ``limit=2`` keeps two.
+
+    Only one dialog is active at a time, so the older ones are created
+    by start → close cycles.
+    """
+    ids: list[int] = []
+    for _ in range(3):
+        started = await api.alice.post("/api/v1/tutor/chat", json={})
+        conversation_id = started.json()["id"]
+        ids.append(conversation_id)
+        closed = await api.alice.post(f"/api/v1/tutor/chat/{conversation_id}/close")
+        assert closed.status_code == 200
+
+    everything = (await api.alice.get("/api/v1/tutor/chat")).json()
+    assert [chat["id"] for chat in everything] == ids[::-1]  # newest first
+
+    limited = await api.alice.get("/api/v1/tutor/chat?limit=2")
+    assert [chat["id"] for chat in limited.json()] == ids[-1:-3:-1]
+
+    for query in ("limit=0", "limit=201"):
+        response = await api.alice.get(f"/api/v1/tutor/chat?{query}")
+        assert response.status_code == 422, query
+
+
+async def test_messages_honour_the_limit(
+    api: Any, session_factory: SessionFactory
+) -> None:
+    """A dialog's cap is 100, so the default returns everything; a
+    smaller ``limit`` keeps the newest messages in chronological order;
+    out-of-range limits are 422."""
+    started = await api.alice.post("/api/v1/tutor/chat", json={})
+    conversation_id = started.json()["id"]
+
+    async with session_scope(session_factory) as session:
+        # The schema links every assistant message to its user message
+        # (a CHECK on role/reply), so the history is inserted as pairs.
+        user_message_id: int | None = None
+        for number in range(1, 5):
+            role = "user" if number % 2 else "assistant"
+            message = TutorMessage(
+                conversation_id=conversation_id,
+                role=role,
+                text=f"m{number}",
+                in_reply_to_message_id=user_message_id if role == "assistant" else None,
+            )
+            session.add(message)
+            await session.flush()
+            if role == "user":
+                user_message_id = message.id
+
+    everything = await api.alice.get(f"/api/v1/tutor/chat/{conversation_id}/messages")
+    assert [message["text"] for message in everything.json()["messages"]] == [
+        "m1",
+        "m2",
+        "m3",
+        "m4",
+    ]
+
+    limited = await api.alice.get(
+        f"/api/v1/tutor/chat/{conversation_id}/messages?limit=2"
+    )
+    assert [message["text"] for message in limited.json()["messages"]] == ["m3", "m4"]
+
+    for query in ("limit=0", "limit=101"):
+        response = await api.alice.get(
+            f"/api/v1/tutor/chat/{conversation_id}/messages?{query}"
+        )
+        assert response.status_code == 422, query

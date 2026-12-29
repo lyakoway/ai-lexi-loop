@@ -1,13 +1,29 @@
 """Shared test helpers."""
 
+from collections.abc import Iterator
 from typing import Any
 
+import pytest
+
 from app.core.config import Settings
+from app.core.metrics import reset_counters
 from app.integrations.llm.schemas import LlmRequest, LlmResponse
 
 # A port that is closed on every machine; used to simulate an unavailable
 # database without waiting for a timeout.
 UNREACHABLE_DATABASE_URL = "postgresql://user:pass@127.0.0.1:1/unreachable"
+
+
+@pytest.fixture(autouse=True)
+def _isolated_metrics() -> Iterator[None]:
+    """Reset process-wide metrics around every test.
+
+    Counters and histograms are global to the process: without this,
+    one test's HTTP or LLM counts leak into the next one's assertions.
+    """
+    reset_counters()
+    yield
+    reset_counters()
 
 
 def make_settings(**overrides: Any) -> Settings:

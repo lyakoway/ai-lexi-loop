@@ -7,7 +7,7 @@ error for the user. No answer text is stored — metrics only.
 
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import QuizEvaluation
@@ -50,6 +50,8 @@ class QuizEvaluationRepository:
         """Number of telemetry rows for the user (used by tests/ops)."""
         async with wrap_storage_errors():
             result = await self._session.execute(
-                select(QuizEvaluation).where(QuizEvaluation.user_id == user_id)
+                select(func.count())
+                .select_from(QuizEvaluation)
+                .where(QuizEvaluation.user_id == user_id)
             )
-            return len(result.scalars().all())
+            return int(result.scalar_one())

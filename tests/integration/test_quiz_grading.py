@@ -16,6 +16,7 @@ from sqlalchemy import select
 
 from app.db.models import Expression, ExpressionProgress, Profile, QuizEvaluation
 from app.db.session import SessionFactory, session_scope
+from app.repositories import QuizEvaluationRepository, UserRepository
 from app.services.quiz import (
     QuizGradeResult,
     QuizQuestion,
@@ -452,3 +453,41 @@ async def test_start_quiz_without_words_is_no_words(
 
     assert isinstance(question, QuizUnavailable)
     assert question.reason == "no_words"
+
+
+async def test_count_for_user_equals_the_number_of_rows(
+    migrated_db: None, session_factory: SessionFactory
+) -> None:
+    """The counter reads a COUNT() that agrees with the rows written."""
+    async with session_scope(session_factory) as session:
+        await reset_database(session)
+        user_a, _ = await UserRepository(session).get_or_create_by_identity(
+            "telegram", "9814"
+        )
+        user_b, _ = await UserRepository(session).get_or_create_by_identity(
+            "telegram", "9815"
+        )
+        user_a_id, user_b_id = user_a.id, user_b.id
+
+    async with session_scope(session_factory) as session:
+        repository = QuizEvaluationRepository(session)
+        for expression_id in (1, 2, 3):
+            await repository.record(
+                user_id=user_a_id,
+                expression_id=expression_id,
+                is_correct=True,
+                error_type="none",
+                latency_ms=100,
+            )
+        await repository.record(
+            user_id=user_b_id,
+            expression_id=1,
+            is_correct=False,
+            error_type="grammar",
+            latency_ms=250,
+        )
+
+    async with session_scope(session_factory) as session:
+        repository = QuizEvaluationRepository(session)
+        assert await repository.count_for_user(user_a_id) == 3
+        assert await repository.count_for_user(user_b_id) == 1

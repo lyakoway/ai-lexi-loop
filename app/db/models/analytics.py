@@ -22,6 +22,13 @@ class AnalyticsEvent(Base):
     __table_args__ = (
         Index("ix_analytics_events_name_occurred_at", "event_name", "occurred_at"),
         Index("ix_analytics_events_user_occurred_at", "user_id", "occurred_at"),
+        # Per-user event counts behind /stats (mirrored by migration 0014).
+        Index(
+            "ix_analytics_events_user_name_occurred_at",
+            "user_id",
+            "event_name",
+            "occurred_at",
+        ),
     )
 
     id: Mapped[int] = mapped_column(

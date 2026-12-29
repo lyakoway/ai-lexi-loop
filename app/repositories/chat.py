@@ -82,8 +82,10 @@ class TutorConversationRepository:
             )
             return result.scalar_one_or_none()
 
-    async def list_for_user(self, user_id: int) -> list[TutorConversation]:
-        """All conversations of the user, newest first."""
+    async def list_for_user(
+        self, user_id: int, *, limit: int = 50
+    ) -> list[TutorConversation]:
+        """The user's conversations, newest first, at most ``limit``."""
         async with wrap_storage_errors():
             result = await self._session.execute(
                 select(TutorConversation)
@@ -91,6 +93,7 @@ class TutorConversationRepository:
                 .order_by(
                     TutorConversation.created_at.desc(), TutorConversation.id.desc()
                 )
+                .limit(limit)
             )
             return list(result.scalars().all())
 

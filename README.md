@@ -59,9 +59,9 @@ AI-функции деградируют честным сообщением б�
 | POST | `/api/v1/tutor/expressions/generate` | сгенерировать черновики выражений |
 | POST | `/api/v1/tutor/expressions/accept` | принять черновики в обучение |
 | POST | `/api/v1/tutor/chat` | создать/возобновить диалог с тьютором |
-| GET | `/api/v1/tutor/chat` | список диалогов |
+| GET | `/api/v1/tutor/chat` | список диалогов (не больше `limit`, по умолчанию 50) |
 | GET | `/api/v1/tutor/chat/active` | активный диалог |
-| GET | `/api/v1/tutor/chat/{conversation_id}/messages` | история диалога |
+| GET | `/api/v1/tutor/chat/{conversation_id}/messages` | история диалога (не больше `limit`, по умолчанию 100 — весь диалог) |
 | POST | `/api/v1/tutor/chat/{conversation_id}/messages` | отправить сообщение (заголовок `Idempotency-Key` обязателен) |
 | POST | `/api/v1/tutor/chat/{conversation_id}/close` | закрыть диалог |
 | DELETE | `/api/v1/tutor/chat/{conversation_id}` | удалить диалог |
@@ -92,7 +92,7 @@ app/
 └── main.py         Точка входа: python -m app.main
 ```
 
-15 таблиц PostgreSQL; миграции Alembic (`0001`–`0013`) с обратными
+15 таблиц PostgreSQL; миграции Alembic (`0001`–`0014`) с обратными
 `downgrade`. Ключевые решения:
 
 - **Один процесс — три компонента.** FastAPI, страница сайта и Telegram
@@ -484,7 +484,7 @@ uv run black .             # форматирование
 uv run black --check .     # проверка форматирования без изменений
 uv run ruff check .        # линтер
 uv run mypy .              # статическая типизация (strict)
-uv run pytest              # тесты (668)
+uv run pytest              # тесты (676)
 uv run pytest -q --cov --cov-report=term-missing   # с coverage-храповиком (fail_under = 88)
 node --test tests/web/*.test.mjs                   # логика страницы сайта (26 тестов, Node >= 18)
 ./scripts/check_all.sh     # всё перечисленное одной командой
@@ -524,7 +524,7 @@ container, интеграционные тесты выполняются на P
 
 ## Что проверено и как
 
-- **668 тестов** (unit + integration на реальном PostgreSQL) и 26
+- **676 тестов** (unit + integration на реальном PostgreSQL) и 26
   node-тестов страницы — зелёные на HEAD; полный gate: Black, Ruff, strict
   mypy, pre-commit 9/9.
 - **Сквозные сценарии бота** через настоящий aiogram Dispatcher с

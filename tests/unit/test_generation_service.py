@@ -239,6 +239,9 @@ async def test_accept_reuses_existing_catalogue_card() -> None:
     client = FakeLlmClient([])
     service, expressions, drafts = make_generation_service(client)
     existing = make_expression(77)
+    # The pre-check reports the text as existing, so the shared-card
+    # lookup runs and the draft is mapped onto that card.
+    expressions.find_existing_texts.return_value = {"piece of cake"}
     expressions.get_by_language_and_text.return_value = existing
     drafts.get_by_ids.return_value = [_draft(5)]
 

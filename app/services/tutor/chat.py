@@ -574,10 +574,14 @@ class ChatService:
                 user_id=user_id, conversation_id=conversation_id
             )
 
-    async def list_chats(self, user_id: int) -> list[TutorConversation]:
-        """All dialogs of the user, newest first."""
+    async def list_chats(
+        self, user_id: int, *, limit: int = 50
+    ) -> list[TutorConversation]:
+        """The user's dialogs, newest first, at most ``limit``."""
         async with session_scope(self._session_factory) as session:
-            return await TutorConversationRepository(session).list_for_user(user_id)
+            return await TutorConversationRepository(session).list_for_user(
+                user_id, limit=limit
+            )
 
     async def get_history(
         self,
