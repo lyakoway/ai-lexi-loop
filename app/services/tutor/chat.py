@@ -381,6 +381,7 @@ class ChatService:
                 LlmMessage(role="user", content=user_prompt),
             ],
             prompt_version=CHAT_PROMPT_VERSION,
+            subject_user_id=user_id,
         )
 
         try:

@@ -165,6 +165,7 @@ async def on_answer(
     callback_data: OnboardingCB,
     state: FSMContext,
     placement_service: PlacementService,
+    user_service: UserService,
 ) -> None:
     """Store a single-choice answer and move to the next step.
 
@@ -185,7 +186,7 @@ async def on_answer(
         from app.bot.handlers.placement import start_placement
 
         await callback.answer()
-        await start_placement(callback, state, placement_service)
+        await start_placement(callback, state, placement_service, user_service)
         return
     await state.update_data({step: callback_data.value})
     await callback.answer()

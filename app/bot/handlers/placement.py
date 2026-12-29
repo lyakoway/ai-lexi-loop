@@ -36,7 +36,7 @@ from app.bot.keyboards.placement import (
 )
 from app.bot.messages import safe_edit
 from app.domain.placement import recommend_level
-from app.services import PlacementService
+from app.services import PlacementService, UserService
 from app.services.placement import PlacementSet, PlacementUnavailable
 
 logger = logging.getLogger(__name__)
@@ -88,17 +88,23 @@ async def start_placement(
     callback: CallbackQuery,
     state: FSMContext,
     placement_service: PlacementService,
+    user_service: UserService,
 ) -> None:
     """Generate the diagnostic and show its first question.
 
     The onboarding draft stays in the FSM data untouched; on any
     unavailability the level step is re-rendered for a manual choice.
+    The LLM call is made under the learner's daily budget (Stage 6.6.1):
+    the internal user id is the budget subject.
     """
     data = await state.get_data()
     target = str(data.get("target_language") or "en")
     native = str(data.get("native_language") or "ru")
+    user, _ = await user_service.ensure_registered(callback.from_user.id)
     placement = await placement_service.generate(
-        target_language=target, native_language=native
+        target_language=target,
+        native_language=native,
+        subject_user_id=user.id,
     )
     if isinstance(placement, PlacementUnavailable):
         logger.info("placement unavailable for %s: %s", target, placement.reason)

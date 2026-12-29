@@ -157,6 +157,7 @@ class GenerationService:
                 LlmMessage(role="user", content=user),
             ],
             prompt_version=GENERATE_PROMPT_VERSION,
+            subject_user_id=user_id,
         )
         try:
             generated = await self._llm_client.complete_structured(

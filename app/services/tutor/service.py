@@ -142,6 +142,7 @@ class TutorService:
                 LlmMessage(role="user", content=user),
             ],
             prompt_version=EXPLAIN_PROMPT_VERSION,
+            subject_user_id=user_id,
         )
         try:
             explanation = await self._llm_client.complete_structured(

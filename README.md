@@ -466,6 +466,7 @@ docker compose up --build
 | --- | --- |
 | Приложение | `ENVIRONMENT`, `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `HOST`, `PORT`, `LOG_LEVEL`, `TESTING` |
 | LLM | `LLM_ENABLED`, `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_RETRY_ATTEMPTS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_CHAT_CLAIM_TIMEOUT_SECONDS` |
+| Лимиты LLM | `LLM_DAILY_CALL_LIMIT`, `LLM_DAILY_TOKEN_LIMIT`, `LLM_DAILY_COST_LIMIT_USD`, `LLM_GLOBAL_DAILY_CALL_LIMIT` |
 | Чат | `LLM_CHAT_MIN_INTERVAL_SECONDS`, `CHAT_HISTORY_LAST_N` |
 | Квиз | `QUIZ_LEVEL_STREAK_NEEDED`, `FORGOTTEN_REPORT_INTERVAL_DAYS` |
 | TTS | `TTS_ENABLED`, `TTS_PROVIDER`, `TTS_BASE_URL`, `TTS_API_KEY`, `TTS_MODEL`, `TTS_VOICE`, `TTS_TIMEOUT_SECONDS`, `TTS_RETRY_ATTEMPTS`, `TTS_CACHE_DIR` |
@@ -484,7 +485,7 @@ uv run black .             # форматирование
 uv run black --check .     # проверка форматирования без изменений
 uv run ruff check .        # линтер
 uv run mypy .              # статическая типизация (strict)
-uv run pytest              # тесты (676)
+uv run pytest              # тесты (691)
 uv run pytest -q --cov --cov-report=term-missing   # с coverage-храповиком (fail_under = 88)
 node --test tests/web/*.test.mjs                   # логика страницы сайта (26 тестов, Node >= 18)
 ./scripts/check_all.sh     # всё перечисленное одной командой
@@ -524,7 +525,7 @@ container, интеграционные тесты выполняются на P
 
 ## Что проверено и как
 
-- **676 тестов** (unit + integration на реальном PostgreSQL) и 26
+- **691 тестов** (unit + integration на реальном PostgreSQL) и 26
   node-тестов страницы — зелёные на HEAD; полный gate: Black, Ruff, strict
   mypy, pre-commit 9/9.
 - **Сквозные сценарии бота** через настоящий aiogram Dispatcher с
@@ -546,6 +547,31 @@ container, интеграционные тесты выполняются на P
 локально (Docker на машине разработки нет; сборка проверяется в CI);
 `eval --live` с реальным провайдером не выполнялся; страница сайта не
 открывалась в реальном Telegram-клиенте и не проверялась скринридером.
+
+## Лимиты стоимости (этап 6.6.1)
+
+Платные LLM-вызовы ограничены дневным бюджетом — прежде чем запрос
+дойдёт до провайдера. Считаются только вызовы «за конкретного
+пользователя» (чат, квиз, генерация, объяснение, диагностика уровня в
+боте); вызовы судьи в eval субъекта не имеют и бюджетов не касаются
+(`run_eval` собирает клиента с `enforce_budget=False`).
+
+| Лимит | По умолчанию | Как работает |
+| --- | --- | --- |
+| `LLM_DAILY_CALL_LIMIT` | 300 на пользователя | атомарный резерв: конкурентные запросы не могут превысить (`UPDATE … WHERE calls < limit`) |
+| `LLM_DAILY_TOKEN_LIMIT` | 400 000 на пользователя | мягкий: сравнивает накопленные за сутки токены |
+| `LLM_DAILY_COST_LIMIT_USD` | $1.00 на пользователя | мягкий; считает только вызовы моделей с известной ценой (`app/domain/pricing.py`) |
+| `LLM_GLOBAL_DAILY_CALL_LIMIT` | 3000 на всех | защита от опечатки в конфиге/зацикливания на уровне системы |
+
+Сутки — UTC-день (сброс в полночь UTC), счётчики — таблица
+`llm_usage_daily` (только числа, без содержимого). `0` отключает
+конкретный лимит. Отказ — типизированное `LlmBudgetExceeded`; сервисы
+отвечают тем же честным «AI временно недоступен», что и при любой другой
+LLM-ошибке (пользователь не видит, лимит это или сбой). Отказ не
+увеличивает `llm_calls_total` — это не вызов; отдельный счётчик
+`llm_budget_rejections_total`. `estimated_cost` в `llm_calls` заполняется
+для моделей из таблицы цен; цена неизвестна — NULL, и лимит стоимости
+такие вызовы не считает.
 
 ## Известные ограничения
 

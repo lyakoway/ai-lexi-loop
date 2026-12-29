@@ -113,7 +113,12 @@ async def _lifespan(app: FastAPI, settings: Settings) -> AsyncIterator[None]:
     tts_provider: TtsProvider | None = None
     if settings.llm_enabled:
         http = httpx.AsyncClient()
-        llm_client = build_llm_client(settings, http, LlmCallRecorder(session_factory))
+        llm_client = build_llm_client(
+            settings,
+            http,
+            LlmCallRecorder(session_factory),
+            session_factory=session_factory,
+        )
         logger.info(
             "llm integration enabled (provider=%s, model=%s)",
             settings.llm_provider,

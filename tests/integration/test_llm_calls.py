@@ -53,7 +53,12 @@ def make_composed_client(session_factory: SessionFactory, handler: Any) -> Any:
         llm_retry_attempts=0,
     )
     http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    return build_llm_client(settings, http, LlmCallRecorder(session_factory))
+    return build_llm_client(
+        settings,
+        http,
+        LlmCallRecorder(session_factory),
+        session_factory=session_factory,
+    )
 
 
 def make_request() -> LlmRequest:

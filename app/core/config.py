@@ -50,6 +50,14 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30.0
     llm_retry_attempts: int = 2
     llm_max_output_tokens: int = 1024
+    # Cost limits (Stage 6.6.1). The day is a UTC day; 0 disables a
+    # limit. The call limit is enforced atomically; the token and cost
+    # limits are soft (checked against the accumulated daily totals,
+    # which the cost limit only sees for priced models).
+    llm_daily_call_limit: int = 300
+    llm_daily_token_limit: int = 400_000
+    llm_daily_cost_limit_usd: float = 1.0
+    llm_global_daily_call_limit: int = 3000
     # AI Tutor Chat (Stage 6.4).
     llm_chat_min_interval_seconds: float = 3.0
     chat_history_last_n: int = 10
@@ -126,6 +134,18 @@ class Settings(BaseSettings):
     @field_validator("llm_retry_attempts")
     @classmethod
     def _validate_not_negative(cls, value: int) -> int:
+        if value < 0:
+            raise ValueError("must not be negative")
+        return value
+
+    @field_validator(
+        "llm_daily_call_limit",
+        "llm_daily_token_limit",
+        "llm_daily_cost_limit_usd",
+        "llm_global_daily_call_limit",
+    )
+    @classmethod
+    def _validate_limit_not_negative(cls, value: float) -> float:
         if value < 0:
             raise ValueError("must not be negative")
         return value

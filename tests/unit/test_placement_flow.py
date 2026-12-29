@@ -22,7 +22,7 @@ from app.bot.handlers.onboarding import OnboardingFlow
 from app.bot.handlers.placement import PlacementFlow
 from app.bot.keyboards.callbacks import OnboardingCB
 from app.bot.keyboards.placement import PlacementCB
-from app.services import PlacementService
+from app.services import PlacementService, UserService
 from app.services.placement import (
     PlacementQuestion,
     PlacementSet,
@@ -64,6 +64,13 @@ def make_service() -> Any:
     return AsyncMock(spec=PlacementService)
 
 
+def make_user_service() -> Any:
+    """The user service stub resolving the budget subject (id 1)."""
+    service = AsyncMock(spec=UserService)
+    service.ensure_registered.return_value = (SimpleNamespace(id=1), False)
+    return service
+
+
 def make_placement_set() -> PlacementSet:
     return PlacementSet(questions=(QUESTION_A2, QUESTION_B1))
 
@@ -79,6 +86,7 @@ async def test_unknown_level_starts_diagnostic() -> None:
     await enter_level_step(state)
     callback = make_callback()
     service = make_service()
+    user_service = make_user_service()
     service.generate.return_value = make_placement_set()
 
     await onboarding_handlers.on_answer(
@@ -86,10 +94,13 @@ async def test_unknown_level_starts_diagnostic() -> None:
         OnboardingCB(action="ans", step="level", value="unknown"),
         state,
         service,
+        user_service,
     )
 
     service.generate.assert_awaited_once_with(
-        target_language="en", native_language="ru"
+        target_language="en",
+        native_language="ru",
+        subject_user_id=1,
     )
     assert await state.get_state() == PlacementFlow.question.state
     rendered = callback.message.edit_text.await_args.args[0]
@@ -108,6 +119,7 @@ async def test_diagnostic_unavailable_falls_back_to_manual() -> None:
     await enter_level_step(state)
     callback = make_callback()
     service = make_service()
+    user_service = make_user_service()
     service.generate.return_value = PlacementUnavailable(reason="llm_disabled")
 
     await onboarding_handlers.on_answer(
@@ -115,6 +127,7 @@ async def test_diagnostic_unavailable_falls_back_to_manual() -> None:
         OnboardingCB(action="ans", step="level", value="unknown"),
         state,
         service,
+        user_service,
     )
 
     callback.answer.assert_any_await(texts.PLACEMENT_UNAVAILABLE, show_alert=True)
@@ -126,6 +139,7 @@ async def test_diagnostic_invalid_output_falls_back_to_manual() -> None:
     await enter_level_step(state)
     callback = make_callback()
     service = make_service()
+    user_service = make_user_service()
     service.generate.return_value = PlacementUnavailable(reason="invalid_output")
 
     await onboarding_handlers.on_answer(
@@ -133,6 +147,7 @@ async def test_diagnostic_invalid_output_falls_back_to_manual() -> None:
         OnboardingCB(action="ans", step="level", value="unknown"),
         state,
         service,
+        user_service,
     )
 
     assert await state.get_state() == OnboardingFlow.level.state
@@ -143,9 +158,14 @@ async def test_regular_level_choice_still_stored_directly() -> None:
     await enter_level_step(state)
     callback = make_callback()
     service = make_service()
+    user_service = make_user_service()
 
     await onboarding_handlers.on_answer(
-        callback, OnboardingCB(action="ans", step="level", value="B1"), state, service
+        callback,
+        OnboardingCB(action="ans", step="level", value="B1"),
+        state,
+        service,
+        user_service,
     )
 
     service.generate.assert_not_awaited()
@@ -167,6 +187,7 @@ async def enter_diagnostic(state: FSMContext, service: Any) -> None:
         OnboardingCB(action="ans", step="level", value="unknown"),
         state,
         service,
+        make_user_service(),
     )
 
 

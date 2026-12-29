@@ -36,11 +36,13 @@ class LlmCallRecorder:
     ) -> None:
         """Persist the row; failures are logged and swallowed.
 
-        ``estimated_cost`` stays NULL by design: without a verified
-        price table the cost is unknown, and made-up numbers are worse
-        than none.
+        ``estimated_cost`` is filled for successful calls whose model and
+        token counts are in the price table (:mod:`app.domain.pricing`);
+        anything else stays NULL — made-up numbers are worse than none.
+        The cost limit only counts these priced calls.
         """
         from app.db.models import LlmCall
+        from app.domain.pricing import cost_usd
 
         try:
             async with session_scope(self._session_factory) as session:
@@ -54,7 +56,7 @@ class LlmCallRecorder:
                         input_tokens=input_tokens,
                         output_tokens=output_tokens,
                         total_tokens=total_tokens,
-                        estimated_cost=None,
+                        estimated_cost=cost_usd(model, input_tokens, output_tokens),
                         error_type=error_type,
                         request_id=current_request_id(),
                     )

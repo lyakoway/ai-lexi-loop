@@ -74,11 +74,14 @@ class PlacementService:
         *,
         target_language: str,
         native_language: str,
+        subject_user_id: int | None = None,
     ) -> PlacementSet | PlacementUnavailable:
         """Generate the diagnostic for the target language.
 
         The language profile drives the question count and the grammar
         briefing; unknown languages fall back to the generic profile.
+        ``subject_user_id`` puts the call under the learner's daily LLM
+        budget (Stage 6.6.1); ``None`` keeps it unbudgeted.
         """
         if self._llm_client is None:
             return PlacementUnavailable(reason="llm_disabled")
@@ -92,6 +95,7 @@ class PlacementService:
                 LlmMessage(role="user", content=user),
             ],
             prompt_version=PLACEMENT_PROMPT_VERSION,
+            subject_user_id=subject_user_id,
         )
         try:
             generated = await self._llm_client.complete_structured(

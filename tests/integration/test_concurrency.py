@@ -489,7 +489,10 @@ async def test_llm_provider_recovers_on_third_attempt(
     )
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http_client:
         client = build_llm_client(
-            settings, http_client, LlmCallRecorder(session_factory)
+            settings,
+            http_client,
+            LlmCallRecorder(session_factory),
+            session_factory=session_factory,
         )
         response = await client.complete(
             LlmRequest(messages=[LlmMessage(role="user", content="hi")])

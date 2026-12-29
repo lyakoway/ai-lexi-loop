@@ -28,6 +28,12 @@ TEST_USER = User(id=11)
 # "unknown level" option.
 PLACEMENT_SERVICE = AsyncMock(spec=PlacementService)
 
+# Answers go through the same handler as the "unknown level" option, so
+# the handler now always receives the user service (the budget subject
+# is only resolved when the diagnostic actually starts).
+USER_SERVICE = AsyncMock(spec=UserService)
+USER_SERVICE.ensure_registered.return_value = (TEST_USER, False)
+
 
 def make_state() -> FSMContext:
     storage = MemoryStorage()
@@ -64,7 +70,7 @@ def edited_texts(callback: Any) -> list[str]:
 
 async def answer_step(callback: Any, state: FSMContext, step: str, value: str) -> None:
     await onboarding_handlers.on_answer(
-        callback, cb("ans", step, value), state, PLACEMENT_SERVICE
+        callback, cb("ans", step, value), state, PLACEMENT_SERVICE, USER_SERVICE
     )
 
 

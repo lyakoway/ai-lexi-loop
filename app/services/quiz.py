@@ -213,6 +213,7 @@ class QuizService:
                 LlmMessage(role="user", content=user),
             ],
             prompt_version=QUIZ_PROMPT_VERSION,
+            subject_user_id=user_id,
         )
         started = time.monotonic()
         try:

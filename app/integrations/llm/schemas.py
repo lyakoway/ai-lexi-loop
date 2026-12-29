@@ -37,6 +37,11 @@ class LlmRequest(BaseModel):
     ``response_schema`` asks the provider for JSON matching the Pydantic
     model (used through ``complete_structured``); providers without a
     native JSON mode fall back to prompting for JSON in their adapter.
+
+    ``subject_user_id`` is the learner the call is made for (Stage 6.6.1
+    cost limits); it never reaches the provider — only the budget layer
+    reads it. ``None`` means "no subject" (judge calls in eval), and
+    budget limits do not apply.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -47,6 +52,7 @@ class LlmRequest(BaseModel):
     response_schema: type[BaseModel] | None = None
     prompt_version: str = ""
     model: str | None = None  # None → the client's configured default
+    subject_user_id: int | None = None
 
 
 class LlmResponse(BaseModel):

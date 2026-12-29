@@ -1,16 +1,18 @@
-"""Telemetry rows for LLM calls.
+"""Telemetry rows for LLM calls and per-user daily usage.
 
 Metrics only: never prompts, answers, user messages or any content —
 see the recorder for the rationale. ``request_id`` is the project's own
 correlation id (the same one as in logs), not personal data.
 """
 
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import (
     BigInteger,
+    Date,
     DateTime,
     Float,
+    ForeignKey,
     Identity,
     Index,
     Integer,
@@ -59,4 +61,44 @@ class LlmCall(Base):
         return (
             f"LlmCall(id={self.id!r}, provider={self.provider!r}, "
             f"model={self.model!r}, status={self.status!r})"
+        )
+
+
+class LlmUsageDaily(Base):
+    """Per-user, per-UTC-day LLM spend counters (Stage 6.6.1).
+
+    Only counters — no content. ``try_reserve`` increments ``calls``
+    conditionally (the limit check lives in the UPDATE), the other
+    columns accumulate after successful calls. ``estimated_cost`` holds
+    the sum of priced calls only: unpriced models cost NULL and are not
+    counted toward the cost limit.
+    """
+
+    __tablename__ = "llm_usage_daily"
+
+    user_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    calls: Mapped[int] = mapped_column(Integer, server_default="0", nullable=False)
+    input_tokens: Mapped[int] = mapped_column(
+        Integer, server_default="0", nullable=False
+    )
+    output_tokens: Mapped[int] = mapped_column(
+        Integer, server_default="0", nullable=False
+    )
+    estimated_cost: Mapped[float | None] = mapped_column(Float, nullable=True)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=func.now(),
+        onupdate=func.now(),
+        nullable=False,
+    )
+
+    def __repr__(self) -> str:
+        return (
+            f"LlmUsageDaily(user_id={self.user_id!r}, day={self.day!r}, "
+            f"calls={self.calls!r})"
         )

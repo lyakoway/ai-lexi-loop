@@ -9,6 +9,7 @@ from app.repositories.chat import (
 from app.repositories.errors import StorageError, wrap_storage_errors
 from app.repositories.expressions import ExpressionRepository
 from app.repositories.generated import UserGeneratedExpressionRepository
+from app.repositories.llm_usage import LlmUsageRepository, LlmUsageSnapshot
 from app.repositories.profiles import ProfileRepository
 from app.repositories.progress import ExpressionProgressRepository
 from app.repositories.quiz_evaluations import QuizEvaluationRepository
@@ -20,6 +21,8 @@ __all__ = [
     "ApiTokenRepository",
     "ExpressionProgressRepository",
     "ExpressionRepository",
+    "LlmUsageRepository",
+    "LlmUsageSnapshot",
     "ProfileRepository",
     "QuizEvaluationRepository",
     "StorageError",

@@ -24,6 +24,8 @@ from pydantic import BaseModel, ValidationError
 from app.core import metrics
 from app.core.config import Settings
 from app.core.context import current_request_id
+from app.db.session import SessionFactory
+from app.integrations.llm.budget import BudgetedLlmClient
 from app.integrations.llm.exceptions import LlmError, LlmOutputFormatError
 from app.integrations.llm.openai_compatible import OpenAiCompatibleClient
 from app.integrations.llm.recorder import LlmCallRecorder
@@ -124,6 +126,9 @@ class StructuredClient:
                     else "repair"
                 ),
                 model=request.model,
+                # The repair is the same learner's spend — it inherits
+                # the subject so the budget sees the whole exchange.
+                subject_user_id=request.subject_user_id,
             )
             repair_response = await self._inner.complete(repair_request)
             return parse_structured(repair_response.content, schema)
@@ -241,8 +246,17 @@ def build_llm_client(
     settings: Settings,
     http_client: httpx.AsyncClient,
     recorder: LlmCallRecorder,
+    *,
+    session_factory: SessionFactory,
+    enforce_budget: bool = True,
 ) -> StructuredClient:
-    """Compose the configured provider with observability and structure.
+    """Compose the configured provider with budget, observability and
+    structure: ``StructuredClient(Observing(Budgeted(provider)))``.
+
+    The budget layer sits below the observing one on purpose: a refusal
+    is not a provider call and must not count as one. ``enforce_budget=
+    False`` (the eval runner) wires the provider straight to the
+    observer — judge calls never spend a learner's limits.
 
     Called only when ``settings.llm_enabled`` is true and the settings
     have passed validation; the HTTP client lifecycle is owned by the
@@ -257,9 +271,12 @@ def build_llm_client(
         retry_attempts=settings.llm_retry_attempts,
         max_output_tokens=settings.llm_max_output_tokens,
     )
+    inner: LlmClient = provider
+    if enforce_budget:
+        inner = BudgetedLlmClient(provider, session_factory, settings)
     return StructuredClient(
         inner=ObservingLlmClient(
-            inner=provider,
+            inner=inner,
             provider_name="openai_compatible",
             recorder=recorder,
         )

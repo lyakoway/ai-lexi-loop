@@ -565,7 +565,12 @@ async def run_eval(
             http_client = httpx.AsyncClient()
             model_settings = eval_settings.model_copy(update={"llm_model": model})
             client = build_llm_client(
-                model_settings, http_client, LlmCallRecorder(session_factory)
+                model_settings,
+                http_client,
+                LlmCallRecorder(session_factory),
+                session_factory=session_factory,
+                # Judge calls never spend a learner's daily budget.
+                enforce_budget=False,
             )
         else:
             chat_scenarios = selected["chat"] + selected["quiz"]

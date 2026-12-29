@@ -6,7 +6,7 @@ from app.db.models.chat import ChatIdempotencyKey, TutorConversation, TutorMessa
 from app.db.models.expression import Expression
 from app.db.models.generated import UserGeneratedExpression
 from app.db.models.identity import UserIdentity
-from app.db.models.llm import LlmCall
+from app.db.models.llm import LlmCall, LlmUsageDaily
 from app.db.models.profile import Profile
 from app.db.models.progress import ExpressionProgress
 from app.db.models.quiz import QuizEvaluation
@@ -20,6 +20,7 @@ __all__ = [
     "Expression",
     "ExpressionProgress",
     "LlmCall",
+    "LlmUsageDaily",
     "Profile",
     "QuizEvaluation",
     "TtsAudio",

@@ -9,6 +9,9 @@ split required by the retry policy:
   retryable only for 429/5xx (see ``retryable``).
 - :class:`LlmOutputFormatError` — the model answered, but the content is
   not valid JSON for the requested schema after the repair attempt.
+- :class:`LlmBudgetExceeded` — the call was refused by the local cost
+  limits (Stage 6.6.1) before any provider call; ``reason`` names the
+  limit that stopped it.
 - :class:`LlmConfigurationError` / :class:`LlmDisabledError` — local
   setup problems; never retried.
 
@@ -39,6 +42,19 @@ class LlmProviderError(LlmError):
 
 class LlmOutputFormatError(LlmError):
     """The model's content is not valid JSON for the requested schema."""
+
+
+# The name is part of the Stage 6.6.1 design (no ``Error`` suffix).
+class LlmBudgetExceeded(LlmError):  # noqa: N818
+    """The daily cost limit refused the call before the provider saw it.
+
+    ``reason`` is one of ``"call_limit"``, ``"token_limit"``,
+    ``"cost_limit"``, ``"global_call_limit"``.
+    """
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"llm daily budget exceeded: {reason}")
+        self.reason = reason
 
 
 class LlmConfigurationError(LlmError):
