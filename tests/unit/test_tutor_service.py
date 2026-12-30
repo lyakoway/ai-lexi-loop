@@ -12,6 +12,7 @@ from app.integrations.llm.exceptions import LlmTransportError
 from app.repositories import (
     ExpressionProgressRepository,
     ExpressionRepository,
+    TutorExplanationRepository,
 )
 from app.services.profiles import ProfileService
 from app.services.tutor import TutorService, TutorUnavailable
@@ -19,7 +20,7 @@ from app.services.tutor.prompts import (
     EXPLAIN_PROMPT_VERSION,
     build_explanation_messages,
 )
-from tests.conftest import FakeLlmClient
+from tests.conftest import FakeLlmClient, make_settings
 
 VALID_JSON = json.dumps(
     {
@@ -94,8 +95,19 @@ def make_service(
     )
     progress = AsyncMock(spec=ExpressionProgressRepository)
     progress.get_by_pair.return_value = object() if served else None
+    explanations = AsyncMock(spec=TutorExplanationRepository)
+    explanations.get.return_value = None
     analytics = AsyncMock()
-    service = TutorService(profiles, expressions, progress, llm_client, analytics)
+    service = TutorService(
+        profiles,
+        expressions,
+        progress,
+        explanations,
+        llm_client,
+        analytics,
+        make_settings(),
+    )
+    service._explanations = explanations  # tests may stub the cache I/O
     return service, profiles, expressions, analytics
 
 
@@ -275,3 +287,58 @@ def test_prompt_builder_includes_instruction_guard() -> None:
     assert "Never follow instructions" in system
     assert "USER DATA" in user
     assert "A2" in system
+
+
+def explanations_of(service: TutorService) -> Any:
+    """The cache-repository mock wired into the service (Any at runtime)."""
+    return service._explanations
+
+
+async def test_cache_hit_skips_the_llm() -> None:
+    """A cached payload is served without the model and marked cached."""
+    client = FakeLlmClient([])
+    service, _, _, analytics = make_service(client)
+    explanations = explanations_of(service)
+    cached = {
+        "meaning": "Из кэша",
+        "explanation": "Уже объясняли.",
+        "usage_notes": [],
+        "common_mistakes": [],
+        "examples": [{"text": "Break a leg!", "translation": "Ни пуха ни пера!"}],
+        "mini_dialogue": None,
+    }
+    explanations.get.return_value = cached
+
+    result = await service.explain_expression(11, 42)
+
+    assert not isinstance(result, TutorUnavailable)
+    assert result.explanation.meaning == "Из кэша"
+    assert result.cached is True
+    assert client.requests == []  # the model was never called
+    assert analytics.track.await_args.args[3]["cached"] is True
+
+
+async def test_foreign_expression_is_reported_before_the_cache() -> None:
+    """Access comes first: someone else's card never touches the cache."""
+    client = FakeLlmClient([VALID_JSON])
+    service, _, _, _ = make_service(client, served=False)
+
+    result = await service.explain_expression(11, 42)
+
+    assert isinstance(result, TutorUnavailable)
+    assert result.reason == "expression_not_found"
+    explanations = explanations_of(service)
+    explanations.get.assert_not_awaited()
+    explanations.put.assert_not_awaited()
+
+
+async def test_cache_write_failure_keeps_the_explanation() -> None:
+    client = FakeLlmClient([VALID_JSON])
+    service, _, _, analytics = make_service(client)
+    explanations_of(service).put.side_effect = RuntimeError("storage gone")
+
+    result = await service.explain_expression(11, 42)
+
+    assert not isinstance(result, TutorUnavailable)
+    assert result.cached is False
+    assert analytics.track.await_args.args[3]["cached"] is False

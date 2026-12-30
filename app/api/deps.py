@@ -25,6 +25,7 @@ from app.repositories import (
     ExpressionProgressRepository,
     ExpressionRepository,
     ProfileRepository,
+    TutorExplanationRepository,
     UserGeneratedExpressionRepository,
     UserRepository,
 )
@@ -153,6 +154,7 @@ LlmDep = Annotated[StructuredLlmClient | None, Depends(get_llm_client)]
 def tutor_service(
     session: SessionDep,
     llm_client: Annotated[StructuredLlmClient | None, Depends(get_llm_client)],
+    app_settings: AppSettingsDep,
 ) -> TutorService:
     """TutorService with the app-wide LLM client (None = disabled)."""
     from app.services.tutor import TutorService as _TutorService
@@ -161,8 +163,10 @@ def tutor_service(
         profile_service(session),
         ExpressionRepository(session),
         ExpressionProgressRepository(session),
+        TutorExplanationRepository(session),
         llm_client,
         analytics_service(session),
+        app_settings,
     )
 
 

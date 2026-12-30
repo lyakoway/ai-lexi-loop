@@ -19,7 +19,7 @@ from sqlalchemy import select
 from app.api.app import create_app
 from app.db.models import AnalyticsEvent, ExpressionProgress
 from app.db.session import SessionFactory, session_scope
-from app.repositories import ApiTokenRepository
+from app.repositories import ApiTokenRepository, TutorExplanationRepository
 from app.services import TutorService
 from app.services.lessons import LessonPlan
 from app.services.tokens import ApiTokenService
@@ -78,6 +78,16 @@ async def prepare_alice(
 
 def auth(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+async def _fresh_user(session_factory: SessionFactory, telegram_id: int) -> int:
+    """A clean database with one configured user (id returned)."""
+    from tests.integration.conftest import reset_database as _reset
+
+    async with session_scope(session_factory) as session:
+        await _reset(session)
+        profile = await create_profile_row(session, telegram_id=telegram_id)
+        return profile.user_id
 
 
 @pytest_asyncio.fixture
@@ -389,3 +399,113 @@ async def test_middleware_di_chain_reaches_tutor_service(
         )
     assert len(events) == 1
     assert events[0].source == "telegram"
+
+
+async def test_two_users_share_one_llm_call(
+    client: tuple[AsyncClient, Alice, FakeLlmClient],
+    session_factory: SessionFactory,
+) -> None:
+    """Two learners served the same expression: the model is paid once."""
+    from app.db.models import ExpressionProgress
+
+    http, alice, fake_llm = client
+
+    # Bob: configured, served the same card as Alice, own token.
+    async with session_scope(session_factory) as session:
+        bob_profile = await create_profile_row(session, telegram_id=6002)
+        session.add(
+            ExpressionProgress(
+                user_id=bob_profile.user_id, expression_id=alice.expression_id
+            )
+        )
+        bob_token = await ApiTokenService(ApiTokenRepository(session)).issue(
+            bob_profile.user_id
+        )
+
+    first = await http.post(
+        f"/api/v1/expressions/{alice.expression_id}/explain", headers=auth(alice.token)
+    )
+    second = await http.post(
+        f"/api/v1/expressions/{alice.expression_id}/explain",
+        headers=auth(bob_token.token),
+    )
+
+    assert first.status_code == 200 and second.status_code == 200
+    assert second.json() == first.json()  # the same cached payload
+    assert len(fake_llm.requests) == 1  # the model was paid exactly once
+
+
+async def test_prompt_version_change_makes_the_cache_cold(
+    client: tuple[AsyncClient, Alice, FakeLlmClient],
+    session_factory: SessionFactory,
+) -> None:
+    from sqlalchemy import update
+
+    from app.db.models import TutorExplanation
+
+    http, alice, fake_llm = client
+    await http.post(
+        f"/api/v1/expressions/{alice.expression_id}/explain", headers=auth(alice.token)
+    )
+    assert len(fake_llm.requests) == 1
+
+    async with session_scope(session_factory) as session:
+        await session.execute(
+            update(TutorExplanation).values(prompt_version="explain_v0")
+        )
+
+    await http.post(
+        f"/api/v1/expressions/{alice.expression_id}/explain", headers=auth(alice.token)
+    )
+    assert len(fake_llm.requests) == 2  # a new prompt version is a miss
+
+
+async def test_expired_ttl_is_a_miss(
+    migrated_db: None, session_factory: SessionFactory
+) -> None:
+    """The repository's TTL check with an injectable clock."""
+    from datetime import timedelta
+
+    from app.domain.srs import utc_now
+
+    await _fresh_user(session_factory, 6100)
+    cache_key = {
+        "expression_id": 1,
+        "prompt_version": "explain_v1",
+        "native_language": "ru",
+        "target_language": "en",
+        "level": "A1",
+    }
+
+    def key(**extra: Any) -> dict[str, Any]:
+        return {**cache_key, **extra}
+
+    async with session_scope(session_factory) as session:
+        repo = TutorExplanationRepository(session)
+        await repo.put(**key(payload={"meaning": "x"}))
+        fresh = await repo.get(**key(ttl_days=90, now=utc_now()))
+        assert fresh is not None
+        expired = await repo.get(**key(ttl_days=90, now=utc_now() + timedelta(days=91)))
+        assert expired is None
+
+
+async def test_failed_llm_leaves_no_cache_row(
+    client: tuple[AsyncClient, Alice, FakeLlmClient],
+    session_factory: SessionFactory,
+) -> None:
+    from sqlalchemy import func
+
+    from app.db.models import TutorExplanation
+    from app.integrations.llm.exceptions import LlmTransportError
+
+    http, alice, fake_llm = client
+    fake_llm._error = LlmTransportError("provider unreachable")
+
+    response = await http.post(
+        f"/api/v1/expressions/{alice.expression_id}/explain", headers=auth(alice.token)
+    )
+    assert response.status_code == 503
+
+    async with session_scope(session_factory) as session:
+        rows = await session.scalar(select(func.count()).select_from(TutorExplanation))
+    assert rows == 0

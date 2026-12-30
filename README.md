@@ -143,6 +143,26 @@ app/
   Dispatcher + DI + сервисы + PostgreSQL, подменены только Telegram API
   и провайдеры (`tests/integration/test_bot_e2e.py`).
 
+## Кэш объяснений (этап 6.6.2)
+
+Объяснение выражения зависит только от карточки, версии промпта, родного
+языка и уровня — пользовательского текста в нём нет. Поэтому готовый
+ответ переиспользуется всеми, кому выдано то же выражение: десять
+учеников, нажавших «Объяснить» на одну карточку, платят за один вызов
+модели.
+
+- Ключ — `(expression, prompt_version, native_language, target_language,
+  level)`; смена версии промпта делает кэш холодным сама по себе.
+- Доступ по-прежнему закрывается проверкой «выражение выдано этому
+  пользователю» **до** обращения к кэшу; в таблице `user_id` нет.
+- TTL — `TUTOR_EXPLANATION_CACHE_TTL_DAYS` (по умолчанию 90, UTC-часы от
+  `created_at`).
+- Запись в кэш — best-effort внутри savepoint: проигранная гонка вставки
+  или сбой хранилища никогда не ломают готовое объяснение. Ответ API не
+  меняется; флаг `cached` виден в событии `tutor_explained`.
+- Личные карточки (`owner_user_id`) кэшируются на общих основаниях:
+  ключ содержит `expression_id`, доступ закрыт проверкой.
+
 ## Интервальные повторения (этап 4)
 
 Расписание повторений — упрощённый SM-2 с бинарными ответами
@@ -468,6 +488,7 @@ docker compose up --build
 | LLM | `LLM_ENABLED`, `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_RETRY_ATTEMPTS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_CHAT_CLAIM_TIMEOUT_SECONDS` |
 | Лимиты LLM | `LLM_DAILY_CALL_LIMIT`, `LLM_DAILY_TOKEN_LIMIT`, `LLM_DAILY_COST_LIMIT_USD`, `LLM_GLOBAL_DAILY_CALL_LIMIT` |
 | Guardrails | `LLM_GUARD_TARGET_LANGUAGE` |
+| Кэш объяснений | `TUTOR_EXPLANATION_CACHE_TTL_DAYS` |
 | Чат | `LLM_CHAT_MIN_INTERVAL_SECONDS`, `CHAT_HISTORY_LAST_N` |
 | Квиз | `QUIZ_LEVEL_STREAK_NEEDED`, `FORGOTTEN_REPORT_INTERVAL_DAYS` |
 | TTS | `TTS_ENABLED`, `TTS_PROVIDER`, `TTS_BASE_URL`, `TTS_API_KEY`, `TTS_MODEL`, `TTS_VOICE`, `TTS_TIMEOUT_SECONDS`, `TTS_RETRY_ATTEMPTS`, `TTS_CACHE_DIR` |
@@ -486,7 +507,7 @@ uv run black .             # форматирование
 uv run black --check .     # проверка форматирования без изменений
 uv run ruff check .        # линтер
 uv run mypy .              # статическая типизация (strict)
-uv run pytest              # тесты (708)
+uv run pytest              # тесты (715)
 uv run pytest -q --cov --cov-report=term-missing   # с coverage-храповиком (fail_under = 88)
 node --test tests/web/*.test.mjs                   # логика страницы сайта (26 тестов, Node >= 18)
 ./scripts/check_all.sh     # всё перечисленное одной командой
@@ -526,7 +547,7 @@ container, интеграционные тесты выполняются на P
 
 ## Что проверено и как
 
-- **708 тестов** (unit + integration на реальном PostgreSQL) и 26
+- **715 тестов** (unit + integration на реальном PostgreSQL) и 26
   node-тестов страницы — зелёные на HEAD; полный gate: Black, Ruff, strict
   mypy, pre-commit 9/9.
 - **Сквозные сценарии бота** через настоящий aiogram Dispatcher с

@@ -55,6 +55,9 @@ class Settings(BaseSettings):
     # language (Stage 6.8.2, decision Д1): today's fixtures answer in
     # the learner's native language.
     llm_guard_target_language: bool = False
+    # Shared tutor-explanation cache (Stage 6.6.2). The prompt version is
+    # part of the cache key, so a prompt change makes it cold by itself.
+    tutor_explanation_cache_ttl_days: int = 90
     # Cost limits (Stage 6.6.1). The day is a UTC day; 0 disables a
     # limit. The call limit is enforced atomically; the token and cost
     # limits are soft (checked against the accumulated daily totals,
@@ -176,6 +179,12 @@ class Settings(BaseSettings):
             raise ValueError("must be at least 1")
         return value
 
+    @field_validator("tutor_explanation_cache_ttl_days")
+    @classmethod
+    def _validate_cache_ttl(cls, value: int) -> int:
+        if value < 1:
+            raise ValueError("must be at least 1")
+        return value
 
     @field_validator("llm_chat_min_interval_seconds")
     @classmethod

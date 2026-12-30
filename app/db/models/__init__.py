@@ -11,6 +11,7 @@ from app.db.models.profile import Profile
 from app.db.models.progress import ExpressionProgress
 from app.db.models.quiz import QuizEvaluation
 from app.db.models.tts import TtsAudio, TtsCall
+from app.db.models.tutor import TutorExplanation
 from app.db.models.user import User
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "TtsAudio",
     "TtsCall",
     "TutorConversation",
+    "TutorExplanation",
     "TutorMessage",
     "User",
     "UserGeneratedExpression",

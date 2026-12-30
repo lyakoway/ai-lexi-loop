@@ -14,6 +14,7 @@ from app.repositories.profiles import ProfileRepository
 from app.repositories.progress import ExpressionProgressRepository
 from app.repositories.quiz_evaluations import QuizEvaluationRepository
 from app.repositories.tts_audio import TtsAudioRepository
+from app.repositories.tutor_explanations import TutorExplanationRepository
 from app.repositories.users import UserRepository
 
 __all__ = [
@@ -28,6 +29,7 @@ __all__ = [
     "StorageError",
     "TtsAudioRepository",
     "TutorConversationRepository",
+    "TutorExplanationRepository",
     "TutorMessageRepository",
     "UserGeneratedExpressionRepository",
     "UserRepository",

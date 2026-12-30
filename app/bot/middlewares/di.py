@@ -27,6 +27,7 @@ from app.repositories import (
     ExpressionProgressRepository,
     ExpressionRepository,
     ProfileRepository,
+    TutorExplanationRepository,
     UserGeneratedExpressionRepository,
     UserRepository,
 )
@@ -139,8 +140,10 @@ class DbSessionMiddleware(BaseMiddleware):
                 data["profile_service"],
                 expression_repository,
                 progress_repository,
+                TutorExplanationRepository(session),
                 self._llm_client,
                 analytics,
+                settings,
             )
             data["llm_client"] = self._llm_client
             return await handler(event, data)
