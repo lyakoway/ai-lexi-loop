@@ -703,3 +703,27 @@ async def test_rate_limit_covers_failed_llm_attempts(
     again = await service.send_message(user_id, conversation_id, "hello")
     assert isinstance(again, ChatUnavailable)
     assert again.reason == "rate_limited"  # failed attempt counted
+
+
+async def test_noop_correction_is_dropped_with_its_note(
+    migrated_db: None, session_factory: SessionFactory
+) -> None:
+    """A "correction" that repeats the user's message corrects nothing:
+    it is dropped together with its note (Stage 6.7.1 service cleanup)."""
+    noop_reply = (
+        '{"reply": "Sounds good!", "correction": "Hello tutor!", '
+        '"correction_note": "echo of the user message", '
+        '"better_alternative": "", "follow_up_question": ""}'
+    )
+    user_id = await prepare(session_factory, 9890)
+    service = make_service(session_factory, FakeLlmClient([noop_reply]))
+    conversation_id = await start(service, user_id)
+
+    exchange = await service.send_message(
+        user_id, conversation_id, "Hello tutor!", client_request_id="noop-1"
+    )
+
+    assert not isinstance(exchange, ChatUnavailable)
+    assert exchange.reply.reply == "Sounds good!"
+    assert exchange.reply.correction == ""
+    assert exchange.reply.correction_note == ""

@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     llm_timeout_seconds: float = 30.0
     llm_retry_attempts: int = 2
     llm_max_output_tokens: int = 1024
+    # Output guardrails (Stage 6.7.1). The native-script rule for the
+    # chat reply stays off until the eval fixtures speak the target
+    # language (Stage 6.8.2, decision Д1): today's fixtures answer in
+    # the learner's native language.
+    llm_guard_target_language: bool = False
     # Cost limits (Stage 6.6.1). The day is a UTC day; 0 disables a
     # limit. The call limit is enforced atomically; the token and cost
     # limits are soft (checked against the accumulated daily totals,
@@ -170,6 +175,7 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError("must be at least 1")
         return value
+
 
     @field_validator("llm_chat_min_interval_seconds")
     @classmethod

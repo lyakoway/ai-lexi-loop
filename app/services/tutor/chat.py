@@ -32,6 +32,7 @@ from app.repositories.chat import (
 from app.services.analytics import AnalyticsService, EventSource
 from app.services.tutor.chat_context import build_chat_context
 from app.services.tutor.chat_outputs import ChatReplyOut
+from app.services.tutor.generation import normalize_expression
 from app.services.tutor.prompts import CHAT_PROMPT_VERSION
 
 logger = logging.getLogger(__name__)
@@ -417,6 +418,19 @@ class ChatService:
                 {"success": False, "error": "llm_error"},
             )
             return ChatUnavailable(reason="llm_error")
+
+        # A "correction" that merely repeats the user's message corrects
+        # nothing and reads as noise: drop it with its note (Stage 6.7.1
+        # service cleanup — not a guard, no counters).
+        if reply.correction and normalize_expression(
+            reply.correction
+        ) == normalize_expression(text):
+            logger.info(
+                "chat noop correction dropped user_id=%s conversation=%s",
+                user_id,
+                conversation_id,
+            )
+            reply = reply.model_copy(update={"correction": "", "correction_note": ""})
 
         # Final transaction: pair + counter + auto-close + claim release,
         # guarded by fencing (None → claim stolen: keep the winner's data).

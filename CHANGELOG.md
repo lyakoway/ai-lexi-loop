@@ -8,6 +8,26 @@ Unreleased (порядок — по истории коммитов `git log`).
 
 ## [Unreleased]
 
+### Stage 6.7.1 — выходные guardrails
+
+- **Добавлено:** детерминированные проверки содержания ответа модели
+  (`app/domain/guardrails.py` — чистые функции; `app/integrations/llm/
+  guards.py` — правила и реестр по имени схемы): scaffolding (обрывки
+  промпта), repetition (повтор сегмента ≥30 символов ≥3 раз),
+  native_script (доля кириллицы; для чата — только при
+  `LLM_GUARD_TARGET_LANGUAGE=true`, по решению Д1 флаг выключен до
+  6.8.2).
+- **Применение:** в `StructuredClient.complete_structured` после разбора;
+  нарушение → один repair-вызов с именами нарушенных правил (не текст);
+  нарушение после repair → `LlmOutputFormatError("model answer failed
+  guardrails: …")`. Счётчики `llm_guard_violations_total` /
+  `llm_guard_sanitizes_total`; логи без содержимого ответа.
+- **Сервисная чистка (не guard):** `ChatService` обнуляет `correction`
+  вместе с `correction_note`, если «исправление» после нормализации
+  совпадает с сообщением пользователя.
+- Контракты сервисов и снимок OpenAPI не изменились; eval-smoke остался
+  зелёным на фикстурах v1.
+
 ### Stage 6.6.1 — лимиты стоимости LLM
 
 - **Добавлено:** дневные бюджеты на платные LLM-вызовы (`BudgetedLlmClient`

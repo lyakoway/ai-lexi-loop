@@ -27,6 +27,12 @@ from app.core.context import current_request_id
 from app.db.session import SessionFactory
 from app.integrations.llm.budget import BudgetedLlmClient
 from app.integrations.llm.exceptions import LlmError, LlmOutputFormatError
+from app.integrations.llm.guards import (
+    DEFAULT_GUARDS,
+    OutputGuard,
+    guard_registry,
+    run_output_guards,
+)
 from app.integrations.llm.openai_compatible import OpenAiCompatibleClient
 from app.integrations.llm.recorder import LlmCallRecorder
 from app.integrations.llm.schemas import (
@@ -92,11 +98,19 @@ class StructuredClient:
 
     Transport and provider errors from the wrapped client are not
     retried here — content repair is a different failure level and
-    keeps its own, separate retry budget.
+    keeps its own, separate retry budget. The parsed answer also runs
+    through the deterministic output guards (Stage 6.7.1): a violation
+    feeds its rule names (never the answer text) into the same single
+    repair call, and a second violation fails the request.
+
+    ``settings`` is optional so direct constructions (tests) keep
+    working; without it the target-language guard stays off (decision
+    Д1 default).
     """
 
-    def __init__(self, inner: LlmClient) -> None:
+    def __init__(self, inner: LlmClient, settings: Settings | None = None) -> None:
         self._inner = inner
+        self._registry = guard_registry(settings)
 
     async def complete(self, request: LlmRequest) -> LlmResponse:
         return await self._inner.complete(request)
@@ -104,34 +118,80 @@ class StructuredClient:
     async def complete_structured(
         self, request: LlmRequest, schema: type[ModelT]
     ) -> ModelT:
+        guards = self._registry.get(schema.__name__, DEFAULT_GUARDS)
         response = await self._inner.complete(request)
         try:
-            return parse_structured(response.content, schema)
+            model = parse_structured(response.content, schema)
         except LlmOutputFormatError:
             logger.info("structured output invalid, retrying with repair instruction")
-            repair_request = LlmRequest(
-                messages=[
-                    *request.messages,
-                    LlmMessage(role="assistant", content=response.content),
-                    LlmMessage(role="user", content=_STRUCTURED_REPAIR_INSTRUCTION),
-                ],
-                temperature=request.temperature,
-                max_output_tokens=request.max_output_tokens,
-                response_schema=schema,
-                # Marked so telemetry can tell repair regenerations from
-                # first attempts (prompt_version "explain_v1+repair").
-                prompt_version=(
-                    f"{request.prompt_version}+repair"
-                    if request.prompt_version
-                    else "repair"
-                ),
-                model=request.model,
-                # The repair is the same learner's spend — it inherits
-                # the subject so the budget sees the whole exchange.
-                subject_user_id=request.subject_user_id,
+            return await self._repair(request, schema, response, guards, None)
+        violations = run_output_guards(model, guards)
+        if not violations:
+            return model
+        metrics.inc_counter("llm_guard_violations_total")
+        logger.info(
+            "structured output guard schema=%s rules=%s attempt=1",
+            schema.__name__,
+            ", ".join(violations),
+        )
+        return await self._repair(request, schema, response, guards, violations)
+
+    async def _repair(
+        self,
+        request: LlmRequest,
+        schema: type[ModelT],
+        first_response: LlmResponse,
+        guards: tuple[OutputGuard, ...],
+        guard_violations: tuple[str, ...] | None,
+    ) -> ModelT:
+        instruction = _STRUCTURED_REPAIR_INSTRUCTION
+        if guard_violations:
+            # Rule names only — the answer text never travels back.
+            instruction += (
+                "\nYour answer violated these rules: "
+                + ", ".join(guard_violations)
+                + ". Produce the answer without them."
             )
-            repair_response = await self._inner.complete(repair_request)
-            return parse_structured(repair_response.content, schema)
+        repair_request = LlmRequest(
+            messages=[
+                *request.messages,
+                LlmMessage(role="assistant", content=first_response.content),
+                LlmMessage(role="user", content=instruction),
+            ],
+            temperature=request.temperature,
+            max_output_tokens=request.max_output_tokens,
+            response_schema=schema,
+            # Marked so telemetry can tell repair regenerations from
+            # first attempts (prompt_version "explain_v1+repair").
+            prompt_version=(
+                f"{request.prompt_version}+repair"
+                if request.prompt_version
+                else "repair"
+            ),
+            model=request.model,
+            # The repair is the same learner's spend — it inherits
+            # the subject so the budget sees the whole exchange.
+            subject_user_id=request.subject_user_id,
+        )
+        repair_response = await self._inner.complete(repair_request)
+        try:
+            model = parse_structured(repair_response.content, schema)
+        except LlmOutputFormatError:
+            raise
+        violations = run_output_guards(model, guards)
+        if violations:
+            metrics.inc_counter("llm_guard_violations_total")
+            logger.info(
+                "structured output guard schema=%s rules=%s attempt=2",
+                schema.__name__,
+                ", ".join(violations),
+            )
+            raise LlmOutputFormatError(
+                f"model answer failed guardrails: {', '.join(violations)}"
+            )
+        if guard_violations:
+            metrics.inc_counter("llm_guard_sanitizes_total")
+        return model
 
 
 def parse_structured[ModelT: BaseModel](content: str, schema: type[ModelT]) -> ModelT:

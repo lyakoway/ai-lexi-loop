@@ -467,6 +467,7 @@ docker compose up --build
 | Приложение | `ENVIRONMENT`, `DATABASE_URL`, `TELEGRAM_BOT_TOKEN`, `HOST`, `PORT`, `LOG_LEVEL`, `TESTING` |
 | LLM | `LLM_ENABLED`, `LLM_PROVIDER`, `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL`, `LLM_TIMEOUT_SECONDS`, `LLM_RETRY_ATTEMPTS`, `LLM_MAX_OUTPUT_TOKENS`, `LLM_CHAT_CLAIM_TIMEOUT_SECONDS` |
 | Лимиты LLM | `LLM_DAILY_CALL_LIMIT`, `LLM_DAILY_TOKEN_LIMIT`, `LLM_DAILY_COST_LIMIT_USD`, `LLM_GLOBAL_DAILY_CALL_LIMIT` |
+| Guardrails | `LLM_GUARD_TARGET_LANGUAGE` |
 | Чат | `LLM_CHAT_MIN_INTERVAL_SECONDS`, `CHAT_HISTORY_LAST_N` |
 | Квиз | `QUIZ_LEVEL_STREAK_NEEDED`, `FORGOTTEN_REPORT_INTERVAL_DAYS` |
 | TTS | `TTS_ENABLED`, `TTS_PROVIDER`, `TTS_BASE_URL`, `TTS_API_KEY`, `TTS_MODEL`, `TTS_VOICE`, `TTS_TIMEOUT_SECONDS`, `TTS_RETRY_ATTEMPTS`, `TTS_CACHE_DIR` |
@@ -485,7 +486,7 @@ uv run black .             # форматирование
 uv run black --check .     # проверка форматирования без изменений
 uv run ruff check .        # линтер
 uv run mypy .              # статическая типизация (strict)
-uv run pytest              # тесты (691)
+uv run pytest              # тесты (708)
 uv run pytest -q --cov --cov-report=term-missing   # с coverage-храповиком (fail_under = 88)
 node --test tests/web/*.test.mjs                   # логика страницы сайта (26 тестов, Node >= 18)
 ./scripts/check_all.sh     # всё перечисленное одной командой
@@ -525,7 +526,7 @@ container, интеграционные тесты выполняются на P
 
 ## Что проверено и как
 
-- **691 тестов** (unit + integration на реальном PostgreSQL) и 26
+- **708 тестов** (unit + integration на реальном PostgreSQL) и 26
   node-тестов страницы — зелёные на HEAD; полный gate: Black, Ruff, strict
   mypy, pre-commit 9/9.
 - **Сквозные сценарии бота** через настоящий aiogram Dispatcher с
@@ -572,6 +573,36 @@ LLM-ошибке (пользователь не видит, лимит это и
 `llm_budget_rejections_total`. `estimated_cost` в `llm_calls` заполняется
 для моделей из таблицы цен; цена неизвестна — NULL, и лимит стоимости
 такие вызовы не считает.
+
+## Guardrails выходов (этап 6.7.1)
+
+Схема ответа проверяет форму; guardrails детерминированно проверяют
+содержание — без второго вызова модели там, где можно (`app/domain/
+guardrails.py` — чистые функции, `app/integrations/llm/guards.py` —
+правила и реестр по имени схемы):
+
+| Правило | Что ловит | Где применяется |
+| --- | --- | --- |
+| scaffolding | обрывки промпта в ответе (`USER DATA`, `CONVERSATION CONTEXT`, `"reply":`…) | все схемы: строковые поля верхнего уровня |
+| repetition | зацикленный повтор — предложение или строка от 30 символов встречается ≥ 3 раз | `reply` чата, `explanation` квиза и объяснения |
+| native_script | ответ почти целиком на родном языке учащегося (доля кириллицы среди букв > 0.25) | только `reply` чата и только при `LLM_GUARD_TARGET_LANGUAGE=true` |
+
+Порядок работы в `StructuredClient.complete_structured`: ответ разобран
+и прошёл схему → guardrails; нарушение — **один** repair-вызов, в
+инструкцию которого добавлены имена нарушенных правил (не текст ответа);
+нарушение после repair — `LlmOutputFormatError("model answer failed
+guardrails: …")`. Больше двух вызовов модели на запрос нет. Счётчики
+`llm_guard_violations_total` / `llm_guard_sanitizes_total`; в логах —
+имена правил, не содержимое.
+
+Флаг `LLM_GUARD_TARGET_LANGUAGE` выключен по решению Д1: фикстуры eval
+v1 отвечают на родном языке учащегося; включается в этапе 6.8.2, когда
+фикстуры перепишут под «reply на изучаемом языке».
+
+Отдельно от guard'ов, в `ChatService`: «исправление», которое дословно
+повторяет сообщение пользователя (после нормализации), обнуляется вместе
+с `correction_note` — исправление, ничего не исправляющее, хуже
+отсутствующего.
 
 ## Известные ограничения
 
