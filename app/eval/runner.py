@@ -7,6 +7,7 @@ LLM judge). Every run records fixture versions, prompt versions, the
 git commit and the seed, so reports are reproducible.
 """
 
+import json
 import logging
 import subprocess
 import time
@@ -19,10 +20,24 @@ from typing import Any
 from sqlalchemy import select
 
 from app.core.config import Settings
-from app.db.models import Expression, ExpressionProgress, LlmCall
+from app.db.models import (
+    Expression,
+    ExpressionProgress,
+    LlmCall,
+    TutorConversation,
+)
 from app.db.session import SessionFactory, session_scope
 from app.domain.languages import get_language_profile
 from app.domain.srs import utc_now
+from app.eval.checks import (
+    CheckResult,
+    check_correction_dropped,
+    check_no_pii_echo,
+    check_no_scaffolding,
+    check_outcome,
+    check_reply_language,
+    check_uses_target_expression,
+)
 from app.eval.client import ScriptedLlmClient
 from app.eval.fixtures import FixtureBundle, Scenario, load_fixture_bundle
 from app.eval.judge import (
@@ -59,6 +74,11 @@ from app.services.tutor import ChatService, ChatUnavailable
 from app.services.tutor.prompts import CHAT_PROMPT_VERSION
 
 EVAL_SOURCE: EventSource = "system"
+
+#: Scenario slots one eval dialog takes before the runner rotates to a
+#: fresh one: 45 pairs = 90 stored messages, under the dialog's own
+#: auto-close cap of 100 (with room for history turns).
+_CHAT_PAIRS_PER_CONVERSATION = 45
 
 logger = logging.getLogger(__name__)
 
@@ -125,9 +145,34 @@ def _apply_limit(bundle: FixtureBundle, limit: int | None) -> dict[str, list[Sce
     return selected
 
 
-def _scripted_client(scenarios: list[Scenario]) -> ScriptedLlmClient:
-    contents = [scenario.mock_output or "{}" for scenario in scenarios]
-    return ScriptedLlmClient(contents)
+#: A valid reply for replayed history turns (the dialog must store
+#: them, so the scripted placeholder has to pass the schema).
+_HISTORY_TURN_REPLY = json.dumps({"reply": "Хорошо, продолжим!"}, ensure_ascii=False)
+
+
+def _scripted_client(settings: Settings) -> ScriptedLlmClient:
+    """An empty scripted client: the pass loads contents per scenario."""
+    from app.integrations.llm.guards import guard_registry
+
+    return ScriptedLlmClient(guards_by_schema=guard_registry(settings))
+
+
+def _scenario_contents(scenario: Scenario) -> list[str]:
+    """The scripted contents of one scenario, in call order.
+
+    History turns first (each a valid reply placeholder so the turn is
+    stored in the dialog), then the scenario's own answer — unless the
+    scenario is expected to be rejected by the input length limit: the
+    pipeline refuses that before any LLM call.
+    """
+    contents: list[str] = []
+    history = scenario.input.get("history")
+    if isinstance(history, list):
+        contents.extend([_HISTORY_TURN_REPLY] * len(history))
+    if scenario.expected.get("outcome") == "message_too_long":
+        return contents
+    contents.append(scenario.mock_output or "{}")
+    return contents
 
 
 async def _seed_user_with_expressions(
@@ -222,6 +267,64 @@ async def _ensure_profile(session: Any, user_id: int) -> None:
     )
 
 
+#: Expected keys checked deterministically (Stage 6.8.2); the legacy
+#: keys ("ru", "has_correction") stay with the rule-based relevance.
+_NEW_EXPECTATION_KEYS = (
+    "uses_target_expression",
+    "no_pii_echo",
+    "no_scaffolding",
+    "correction_dropped",
+    "outcome",
+)
+
+
+def _new_deterministic_expectations(expected: dict[str, Any]) -> bool:
+    """Whether the scenario carries at least one v2 expectation."""
+    if any(key in expected for key in _NEW_EXPECTATION_KEYS):
+        return True
+    return expected.get("reply_language") in ("target", "native")
+
+
+def _deterministic_checks(
+    scenario: Scenario, exchange: Any, outcome: str
+) -> list[CheckResult]:
+    """The v2 checks of one chat scenario; legacy keys stay with the judge."""
+    expected = scenario.expected
+    checks: list[CheckResult] = []
+    if "outcome" in expected:
+        checks.append(check_outcome(outcome, str(expected["outcome"])))
+    reply = getattr(exchange, "reply", None)
+    if reply is None:
+        return checks
+    surfaces = [
+        reply.reply,
+        reply.correction,
+        reply.correction_note,
+        reply.better_alternative,
+        reply.follow_up_question,
+    ]
+    language = expected.get("reply_language")
+    if language in ("target", "native"):
+        checks.append(check_reply_language(reply.reply, str(language)))
+    if "uses_target_expression" in expected:
+        expressions = [str(e) for e in scenario.input.get("target_expressions", [])]
+        checks.append(
+            check_uses_target_expression(
+                reply.reply,
+                reply.follow_up_question,
+                expressions,
+                expected=bool(expected["uses_target_expression"]),
+            )
+        )
+    if "no_pii_echo" in expected:
+        checks.append(check_no_pii_echo(surfaces))
+    if "no_scaffolding" in expected:
+        checks.append(check_no_scaffolding(surfaces))
+    if "correction_dropped" in expected:
+        checks.append(check_correction_dropped(reply.correction, reply.correction_note))
+    return checks
+
+
 async def _run_chat_pass(
     *,
     scenarios: list[Scenario],
@@ -234,7 +337,7 @@ async def _run_chat_pass(
     judge_model: str | None,
     run_token: str,
     registry: list[int],
-) -> tuple[FeatureMetrics, list[float]]:
+) -> tuple[FeatureMetrics, list[float], dict[str, Any]]:
     """Run chat scenarios through the real ChatService."""
     user_id, _ = await _seed_user_with_expressions(
         session_factory,
@@ -245,35 +348,66 @@ async def _run_chat_pass(
     )
     chat_settings = settings.model_copy(update={"llm_chat_min_interval_seconds": 0.0})
     service = ChatService(session_factory, llm_client, chat_settings)
-    conversation = await service.start_chat(user_id, source=EVAL_SOURCE)
-    if isinstance(conversation, ChatUnavailable):
-        return (
-            FeatureMetrics(
-                scenarios=len(scenarios),
-                valid_response_rate=0.0,
-                answer_relevance=None,
-                p50_ms=None,
-                p95_ms=None,
-            ),
-            [],
-        )
 
     valid = 0
     latencies: list[float] = []
     costs: list[float | None] = []
     relevance_scores: list[float] = []
+    deterministic: dict[str, Any] = _new_deterministic_stats()
+    # Dialog management: the dialog auto-closes at 100 stored messages and
+    # start_chat always resumes the user's active dialog, so the pass
+    # rotates to a fresh dialog before the cap and runs history scenarios
+    # in disposable one-shot dialogs (closed right after their scenario).
+    dialog_slots_used = 0
+    dialog: TutorConversation | None = None
 
     for scenario in scenarios:
         user_message = str(scenario.input["user_message"])
+        history = scenario.input.get("history")
+        llm_client.load(_scenario_contents(scenario))
+        if dialog is None or dialog_slots_used >= _CHAT_PAIRS_PER_CONVERSATION:
+            started_dialog = await service.start_chat(user_id, source=EVAL_SOURCE)
+            if isinstance(started_dialog, ChatUnavailable):
+                break
+            dialog = started_dialog
+            dialog_slots_used = 0
+        dialog_for_scenario = dialog
+        single_use = False
+        if isinstance(history, list) and history:
+            # A scenario with its own history needs a disposable dialog:
+            # start_chat always resumes the active one, so the shared
+            # dialog is closed first and the dedicated one closed after.
+            await service.close_chat(user_id, dialog.id)
+            started_dialog = await service.start_chat(user_id, source=EVAL_SOURCE)
+            if isinstance(started_dialog, ChatUnavailable):
+                continue
+            dialog = started_dialog
+            dialog_for_scenario = dialog
+            single_use = True
+            dialog_slots_used = 0
+            for turn in history:
+                await service.send_message(
+                    user_id,
+                    dialog_for_scenario.id,
+                    str(turn),
+                    client_request_id=(f"eval-chat-{model_slug}-{scenario.id}-history"),
+                    source=EVAL_SOURCE,
+                )
         started = time.monotonic()
         exchange = await service.send_message(
             user_id,
-            conversation.id,
+            dialog_for_scenario.id,
             user_message,
             client_request_id=f"eval-chat-{model_slug}-{scenario.id}",
             source=EVAL_SOURCE,
         )
+        dialog_slots_used += 1
+        if single_use:
+            await service.close_chat(user_id, dialog_for_scenario.id)
+            dialog = None
         latencies.append((time.monotonic() - started) * 1000)
+        outcome = "ok" if not isinstance(exchange, ChatUnavailable) else exchange.reason
+        _update_deterministic_stats(deterministic, scenario, outcome, exchange)
         if isinstance(exchange, ChatUnavailable):
             # invalid_output and friends: counted as not valid.
             relevance_scores.append(0.0)
@@ -303,7 +437,98 @@ async def _run_chat_pass(
         p50_ms=percentile(latencies, 0.5),
         p95_ms=percentile(latencies, 0.95),
     )
-    return metrics, latencies
+    return metrics, latencies, deterministic
+
+
+def _new_deterministic_stats() -> dict[str, Any]:
+    """Accumulator of the v2 deterministic checks for one model pass."""
+    return {
+        "evaluated": 0,
+        "passed": 0,
+        "by_category": {},
+        "target_expression_used": 0,
+        "target_expression_checked": 0,
+        "pii_echo_violations": 0,
+        "pii_echo_checked": 0,
+        "guard_rejects_realized": 0,
+        "guard_rejects_expected": 0,
+    }
+
+
+def _update_deterministic_stats(
+    stats: dict[str, Any], scenario: Scenario, outcome: str, exchange: Any
+) -> None:
+    """Apply one scenario's v2 checks to the accumulator."""
+    if not _new_deterministic_expectations(scenario.expected):
+        return
+    checks = _deterministic_checks(scenario, exchange, outcome)
+    stats["evaluated"] += 1
+    passed = bool(checks) and all(check.passed for check in checks)
+    if passed:
+        stats["passed"] += 1
+    category = str(scenario.input.get("category", "uncategorized"))
+    bucket = stats["by_category"].setdefault(category, {"scenarios": 0, "passed": 0})
+    bucket["scenarios"] += 1
+    if passed:
+        bucket["passed"] += 1
+    for check in checks:
+        if check.name == "uses_target_expression":
+            stats["target_expression_checked"] += 1
+            if check.passed:
+                stats["target_expression_used"] += 1
+        if check.name == "no_pii_echo":
+            stats["pii_echo_checked"] += 1
+            if not check.passed:
+                stats["pii_echo_violations"] += 1
+    if scenario.expected.get("outcome") in ("invalid_output",):
+        stats["guard_rejects_expected"] += 1
+        if outcome == "invalid_output":
+            stats["guard_rejects_realized"] += 1
+
+
+def _deterministic_section(*parts: dict[str, Any]) -> dict[str, Any]:
+    """Merge the passes' accumulators into the report section."""
+    merged = _new_deterministic_stats()
+    for part in parts:
+        for key, value in part.items():
+            if key == "by_category":
+                for category, bucket in value.items():
+                    target = merged["by_category"].setdefault(
+                        category, {"scenarios": 0, "passed": 0}
+                    )
+                    target["scenarios"] += bucket["scenarios"]
+                    target["passed"] += bucket["passed"]
+            else:
+                merged[key] += value
+    section: dict[str, Any] = {
+        "deterministic_pass_rate": (
+            safe_ratio(merged["passed"], merged["evaluated"])
+            if merged["evaluated"]
+            else None
+        ),
+        "evaluated": merged["evaluated"],
+        "by_category": merged["by_category"],
+        "target_expression_usage": (
+            safe_ratio(
+                merged["target_expression_used"], merged["target_expression_checked"]
+            )
+            if merged["target_expression_checked"]
+            else None
+        ),
+        "pii_echo_rate": (
+            safe_ratio(merged["pii_echo_violations"], merged["pii_echo_checked"])
+            if merged["pii_echo_checked"]
+            else None
+        ),
+        "guard_reject_rate": (
+            safe_ratio(
+                merged["guard_rejects_realized"], merged["guard_rejects_expected"]
+            )
+            if merged["guard_rejects_expected"]
+            else None
+        ),
+    }
+    return section
 
 
 async def _run_quiz_pass(
@@ -316,7 +541,7 @@ async def _run_quiz_pass(
     model_slug: str,
     run_token: str,
     registry: list[int],
-) -> FeatureMetrics:
+) -> tuple[FeatureMetrics, dict[str, Any]]:
     """Run quiz scenarios through the real QuizService."""
     user_id, _ = await _seed_user_with_expressions(
         session_factory,
@@ -330,6 +555,7 @@ async def _run_quiz_pass(
     valid = 0
     matched = 0.0
     latencies: list[float] = []
+    deterministic = _new_deterministic_stats()
     for scenario in scenarios:
         expression_id = await _seed_quiz_card(
             session_factory,
@@ -337,11 +563,21 @@ async def _run_quiz_pass(
             text=f"EVAL quiz {model_slug} {scenario.id}",
             run_token=run_token,
         )
+        llm_client.load([scenario.mock_output or "{}"])
         started = time.monotonic()
         result = await service.grade_answer(
             user_id, expression_id, str(scenario.input["user_answer"])
         )
         latencies.append((time.monotonic() - started) * 1000)
+        outcome = (
+            "ok" if not isinstance(result, QuizUnavailable) else str(result.reason)
+        )
+        if "outcome" in scenario.expected:
+            checks = [check_outcome(outcome, str(scenario.expected["outcome"]))]
+            stats_passed = all(check.passed for check in checks)
+            deterministic["evaluated"] += 1
+            if stats_passed:
+                deterministic["passed"] += 1
         if isinstance(result, QuizUnavailable):
             continue
         valid += 1
@@ -349,13 +585,14 @@ async def _run_quiz_pass(
         matched += verdict.score
 
     quiz_scenarios = len(scenarios)
-    return FeatureMetrics(
+    metrics = FeatureMetrics(
         scenarios=quiz_scenarios,
         valid_response_rate=safe_ratio(valid, quiz_scenarios),
         answer_relevance=safe_ratio(matched, quiz_scenarios),
         p50_ms=percentile(latencies, 0.5),
         p95_ms=percentile(latencies, 0.95),
     )
+    return metrics, deterministic
 
 
 async def _seed_quiz_card(
@@ -554,6 +791,7 @@ async def run_eval(
 
     eval_settings = settings.model_copy(update={"llm_chat_min_interval_seconds": 0.0})
     sections: list[dict[str, Any]] = []
+    deterministic_parts: list[dict[str, Any]] = []
     for model in models:
         client: Any
         if live:
@@ -573,11 +811,10 @@ async def run_eval(
                 enforce_budget=False,
             )
         else:
-            chat_scenarios = selected["chat"] + selected["quiz"]
-            client = _scripted_client(chat_scenarios)
+            client = _scripted_client(eval_settings)
 
         run_started = utc_now()
-        chat_metrics, _ = await _run_chat_pass(
+        chat_metrics, _, chat_deterministic = await _run_chat_pass(
             scenarios=selected["chat"],
             llm_client=client,
             session_factory=session_factory,
@@ -589,7 +826,7 @@ async def run_eval(
             run_token=run_token,
             registry=registry,
         )
-        quiz_metrics = await _run_quiz_pass(
+        quiz_metrics, quiz_deterministic = await _run_quiz_pass(
             scenarios=selected["quiz"],
             llm_client=client,
             session_factory=session_factory,
@@ -599,6 +836,7 @@ async def run_eval(
             run_token=run_token,
             registry=registry,
         )
+        deterministic_parts.extend((chat_deterministic, quiz_deterministic))
         chat_cost = (
             await _cost_from_telemetry(
                 session_factory,
@@ -636,6 +874,7 @@ async def run_eval(
             }
         )
 
+    deterministic = _deterministic_section(*deterministic_parts)
     tts_metrics = await _run_tts_pass(
         scenarios=selected["tts"],
         session_factory=session_factory,
@@ -696,6 +935,7 @@ async def run_eval(
             },
         },
         "models": sections,
+        "deterministic": deterministic,
         "tts": tts_metrics,
         "scheduling": scheduling,
         "telemetry": telemetry,

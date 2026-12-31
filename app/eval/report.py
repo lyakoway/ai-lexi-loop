@@ -40,6 +40,25 @@ def _render_markdown(report: dict[str, Any]) -> str:
     lines.append(f"- seed: {meta['seed']}, git: `{meta['git_commit']}`")
     lines.append(f"- generated: {meta['generated_at']}")
     lines.append("")
+    deterministic = report.get("deterministic")
+    if deterministic:
+        lines.append("## Deterministic checks (Stage 6.8.2)")
+        lines.append("")
+        lines.append(
+            f"- deterministic_pass_rate: {deterministic.get('deterministic_pass_rate')}"
+        )
+        lines.append(
+            f"- target_expression_usage: {deterministic.get('target_expression_usage')}"
+        )
+        lines.append(f"- pii_echo_rate: {deterministic.get('pii_echo_rate')}")
+        lines.append(f"- guard_reject_rate: {deterministic.get('guard_reject_rate')}")
+        for category, bucket in sorted(
+            (deterministic.get("by_category") or {}).items()
+        ):
+            passed = bucket["passed"]
+            total = bucket["scenarios"]
+            lines.append(f"- category {category}: {passed}/{total} passed")
+        lines.append("")
 
     for section in report["models"]:
         lines.append(f"## Model: {section['model']}")

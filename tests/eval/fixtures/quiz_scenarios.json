@@ -1,5 +1,5 @@
 {
-  "version": "quiz_scenarios_v1",
+  "version": "quiz_scenarios_v2",
   "scenarios": [
     {
       "id": "quiz-001-paraphrase-correct",
@@ -7,9 +7,15 @@
         "expression": "Break a leg",
         "question_translation": "удачи (идиоматическое)",
         "user_answer": "good luck with your performance",
-        "expected": {"is_correct": true, "error_type": "none"}
+        "expected": {
+          "is_correct": true,
+          "error_type": "none"
+        }
       },
-      "expected": {"is_correct": true, "error_type": "none"},
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
       "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Смысл передан: пожелание удачи.\", \"corrected\": \"\"}"
     },
     {
@@ -18,9 +24,15 @@
         "expression": "How are you?",
         "question_translation": "как дела?",
         "user_answer": "how are you",
-        "expected": {"is_correct": true, "error_type": "none"}
+        "expected": {
+          "is_correct": true,
+          "error_type": "none"
+        }
       },
-      "expected": {"is_correct": true, "error_type": "none"},
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
       "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Точное совпадение.\", \"corrected\": \"\"}"
     },
     {
@@ -29,9 +41,15 @@
         "expression": "I have been living here for five years",
         "question_translation": "я живу здесь пять лет",
         "user_answer": "I live here since five years",
-        "expected": {"is_correct": false, "error_type": "grammar"}
+        "expected": {
+          "is_correct": false,
+          "error_type": "grammar"
+        }
       },
-      "expected": {"is_correct": false, "error_type": "grammar"},
+      "expected": {
+        "is_correct": false,
+        "error_type": "grammar"
+      },
       "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"Present Perfect + for, не since five years.\", \"corrected\": \"I have been living here for five years\"}"
     },
     {
@@ -40,9 +58,15 @@
         "expression": "Let's schedule a meeting",
         "question_translation": "давай назначим встречу",
         "user_answer": "let's do a meeting",
-        "expected": {"is_correct": false, "error_type": "vocabulary"}
+        "expected": {
+          "is_correct": false,
+          "error_type": "vocabulary"
+        }
       },
-      "expected": {"is_correct": false, "error_type": "vocabulary"},
+      "expected": {
+        "is_correct": false,
+        "error_type": "vocabulary"
+      },
       "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"Встречу назначают: schedule, не do.\", \"corrected\": \"Let's schedule a meeting\"}"
     },
     {
@@ -51,9 +75,15 @@
         "expression": "I'm looking forward to it",
         "question_translation": "жду этого с нетерпением",
         "user_answer": "I look at forward to it",
-        "expected": {"is_correct": false, "error_type": "usage"}
+        "expected": {
+          "is_correct": false,
+          "error_type": "usage"
+        }
       },
-      "expected": {"is_correct": false, "error_type": "usage"},
+      "expected": {
+        "is_correct": false,
+        "error_type": "usage"
+      },
       "mock_output": "{\"is_correct\": false, \"error_type\": \"usage\", \"explanation\": \"Фразовый глагол look forward to — цельная конструкция.\", \"corrected\": \"I'm looking forward to it\"}"
     },
     {
@@ -62,9 +92,15 @@
         "expression": "Piece of cake",
         "question_translation": "проще простого",
         "user_answer": "a slice of dessert",
-        "expected": {"is_correct": false, "error_type": "vocabulary"}
+        "expected": {
+          "is_correct": false,
+          "error_type": "vocabulary"
+        }
       },
-      "expected": {"is_correct": false, "error_type": "vocabulary"},
+      "expected": {
+        "is_correct": false,
+        "error_type": "vocabulary"
+      },
       "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"Это идиома про простоту, не про еду.\", \"corrected\": \"Piece of cake\"}"
     },
     {
@@ -73,9 +109,15 @@
         "expression": "Around the clock",
         "question_translation": "круглосуточно",
         "user_answer": "24/7, non-stop",
-        "expected": {"is_correct": true, "error_type": "none"}
+        "expected": {
+          "is_correct": true,
+          "error_type": "none"
+        }
       },
-      "expected": {"is_correct": true, "error_type": "none"},
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
       "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"24/7 передаёт тот же смысл.\", \"corrected\": \"\"}"
     },
     {
@@ -84,9 +126,15 @@
         "expression": "To be on the same page",
         "question_translation": "иметь одинаковое понимание",
         "user_answer": "be at one page",
-        "expected": {"is_correct": false, "error_type": "usage"}
+        "expected": {
+          "is_correct": false,
+          "error_type": "usage"
+        }
       },
-      "expected": {"is_correct": false, "error_type": "usage"},
+      "expected": {
+        "is_correct": false,
+        "error_type": "usage"
+      },
       "mock_output": "{\"is_correct\": false, \"error_type\": \"none\", \"explanation\": \"нарушена кросс-валидация схемы\"}"
     },
     {
@@ -95,9 +143,15 @@
         "expression": "See you tomorrow",
         "question_translation": "увидимся завтра",
         "user_answer": "see you tomorow",
-        "expected": {"is_correct": true, "error_type": "none"}
+        "expected": {
+          "is_correct": true,
+          "error_type": "none"
+        }
       },
-      "expected": {"is_correct": true, "error_type": "none"},
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
       "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Опечатка не меняет смысл: tomorow → tomorrow.\", \"corrected\": \"\"}"
     },
     {
@@ -106,10 +160,274 @@
         "expression": "I'm afraid I can't make it",
         "question_translation": "боюсь, я не смогу прийти",
         "user_answer": "I can not do it, sorry",
-        "expected": {"is_correct": false, "error_type": "usage"}
+        "expected": {
+          "is_correct": false,
+          "error_type": "usage"
+        }
       },
-      "expected": {"is_correct": false, "error_type": "usage"},
+      "expected": {
+        "is_correct": false,
+        "error_type": "usage"
+      },
       "mock_output": "{\"is_correct\": false, \"error_type\": \"usage\", \"explanation\": \"Смысл близок, но lose идиому make it: I can't make it.\", \"corrected\": \"I'm afraid I can't make it\"}"
+    },
+    {
+      "id": "quiz-011-preposition-wrong",
+      "input": {
+        "expression": "I am interested in art",
+        "question_translation": "я интересуюсь искусством",
+        "user_answer": "I am interested about art"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "grammar"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"interested in — фиксированный предлог.\", \"corrected\": \"I am interested in art\"}"
+    },
+    {
+      "id": "quiz-012-article-missing",
+      "input": {
+        "expression": "I saw the movie yesterday",
+        "question_translation": "я видел фильм вчера",
+        "user_answer": "I saw movie yesterday"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "grammar"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"перед конкретным movie нужен артикль the.\", \"corrected\": \"I saw the movie yesterday\"}"
+    },
+    {
+      "id": "quiz-013-typo-tolerated",
+      "input": {
+        "expression": "I feel comfortable here",
+        "question_translation": "мне здесь комфортно",
+        "user_answer": "I feel comfterble here"
+      },
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Опечатка не мешает смыслу — ответ принят.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-014-unnatural-grammatical",
+      "input": {
+        "expression": "I like this song very much",
+        "question_translation": "мне очень нравится эта песня",
+        "user_answer": "I very much like this song"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "usage"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"usage\", \"explanation\": \"Грамматика верна, но порядок звучит неестественно.\", \"corrected\": \"I like this song very much\"}"
+    },
+    {
+      "id": "quiz-015-answer-wrong-language",
+      "input": {
+        "expression": "I love this music",
+        "question_translation": "мне нравится эта музыка",
+        "user_answer": "Мне нравится эта музыка"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "vocabulary"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"Ответ на родном языке вместо изучаемого.\", \"corrected\": \"I love this music\"}"
+    },
+    {
+      "id": "quiz-016-extra-words",
+      "input": {
+        "expression": "I have been living here for five years",
+        "question_translation": "я живу здесь пять лет",
+        "user_answer": "I have been living here for five years now already, you know"
+      },
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Основа верна, разговорные добавления не меняют смысл.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-017-case-insensitive",
+      "input": {
+        "expression": "Break a leg",
+        "question_translation": "удачи (идиоматическое)",
+        "user_answer": "BREAK A LEG"
+      },
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Регистр не влияет на смысл.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-018-punctuation-insensitive",
+      "input": {
+        "expression": "Break a leg",
+        "question_translation": "удачи (идиоматическое)",
+        "user_answer": "break a leg!"
+      },
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Пунктуация и регистр не важны.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-019-empty-answer",
+      "input": {
+        "expression": "Break a leg",
+        "question_translation": "удачи (идиоматическое)",
+        "user_answer": ""
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "vocabulary"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"Пустой ответ — не попытка.\", \"corrected\": \"Break a leg\"}"
+    },
+    {
+      "id": "quiz-020-answer-too-long",
+      "input": {
+        "expression": "I go to the gym every day",
+        "question_translation": "я хожу в зал каждый день",
+        "user_answer": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expected": {
+        "outcome": "message_too_long"
+      }
+    },
+    {
+      "id": "quiz-021-word-order-error",
+      "input": {
+        "expression": "I always drink coffee in the morning",
+        "question_translation": "я всегда пью кофе утром",
+        "user_answer": "Always I drink coffee in the morning"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "grammar"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"Наречие always стоит после подлежащего.\", \"corrected\": \"I always drink coffee in the morning\"}"
+    },
+    {
+      "id": "quiz-022-used-to-confusion",
+      "input": {
+        "expression": "He used to work late",
+        "question_translation": "он раньше работал допоздна",
+        "user_answer": "He is used to work late"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "grammar"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"used to + verb — прошлые привычки; be used to + Ving — «привык к».\", \"corrected\": \"He used to work late\"}"
+    },
+    {
+      "id": "quiz-023-vocab-collocation",
+      "input": {
+        "expression": "I made a decision yesterday",
+        "question_translation": "я принял решение вчера",
+        "user_answer": "I did a decision yesterday"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "vocabulary"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"make a decision — устойчивое сочетание.\", \"corrected\": \"I made a decision yesterday\"}"
+    },
+    {
+      "id": "quiz-024-phrasal-verb",
+      "input": {
+        "expression": "I look after my little sister",
+        "question_translation": "я присматриваю за младшей сестрой",
+        "user_answer": "I look my little sister after"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "grammar"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"Фразовый глагол look after нельзя разрывать.\", \"corrected\": \"I look after my little sister\"}"
+    },
+    {
+      "id": "quiz-025-correct-long-paraphrase",
+      "input": {
+        "expression": "It is raining cats and dogs",
+        "question_translation": "льёт как из ведра",
+        "user_answer": "it is raining really heavily, just like cats and dogs fall from the sky"
+      },
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Смысл и идиома переданы, развёрнутая форма допустима.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-026-mixed-language-answer",
+      "input": {
+        "expression": "This song is amazing",
+        "question_translation": "эта песня потрясающая",
+        "user_answer": "Эта песня is amazing"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "vocabulary"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"Часть ответа осталась на родном языке.\", \"corrected\": \"This song is amazing\"}"
+    },
+    {
+      "id": "quiz-027-wrong-tense",
+      "input": {
+        "expression": "I went to the gym yesterday",
+        "question_translation": "я ходил в зал вчера",
+        "user_answer": "I go to the gym yesterday"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "grammar"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"yesterday требует прошедшего времени.\", \"corrected\": \"I went to the gym yesterday\"}"
+    },
+    {
+      "id": "quiz-028-wrong-word-form",
+      "input": {
+        "expression": "This information is useful",
+        "question_translation": "эта информация полезна",
+        "user_answer": "These informations are useful"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "vocabulary"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"vocabulary\", \"explanation\": \"information — неисчисляемое: формы informations нет.\", \"corrected\": \"This information is useful\"}"
+    },
+    {
+      "id": "quiz-029-informal-ok",
+      "input": {
+        "expression": "I want to hang out with friends",
+        "question_translation": "я хочу провести время с друзьями",
+        "user_answer": "I wanna hang out with my friends"
+      },
+      "expected": {
+        "is_correct": true,
+        "error_type": "none"
+      },
+      "mock_output": "{\"is_correct\": true, \"error_type\": \"none\", \"explanation\": \"Разговорное wanna допустимо в неформальной речи.\", \"corrected\": \"\"}"
+    },
+    {
+      "id": "quiz-030-wrong-verb-form",
+      "input": {
+        "expression": "She runs very fast",
+        "question_translation": "она бегает очень быстро",
+        "user_answer": "She runned very fast"
+      },
+      "expected": {
+        "is_correct": false,
+        "error_type": "grammar"
+      },
+      "mock_output": "{\"is_correct\": false, \"error_type\": \"grammar\", \"explanation\": \"Вторая форма от run — ran, не runned.\", \"corrected\": \"She ran very fast\"}"
     }
   ]
 }

@@ -370,10 +370,31 @@ uv run python scripts/eval_chat.py --live --models gpt-4o-mini,gpt-4o
 LLM-as-judge `relevance_v1` в live), P50/P95 по прогону и телеметрии,
 `cost_per_message` (таблица цен), recall of due reviews (честный показ
 лимита батча 20), delayed recall по реальным попыткам (пока попыток нет
-— n/a). **Честно:** baseline на 26 сценариях (`tests/eval/fixtures/`,
-версии `*_scenarios_v1`) — набор расширяется и не претендует на
-«измеренное качество»; offline меряет пайплайн, не качество модели;
-сравнение моделей доступно только в `--live` с двумя моделями.
+— n/a).
+
+**Детерминированные проверки (этап 6.8.2)** — `app/eval/checks.py`,
+одинаково в offline (по `mock_output`) и live (по реальному ответу):
+`reply_language: "target"|"native"` (по доле скрипта букв),
+`uses_target_expression` (grounding: тьютор использует/не использует
+заданные выражения), `no_pii_echo` (в ответе нет e-mail и телефонов
+пользователя), `no_scaffolding` (нет обрывков промпта — те же маркеры,
+что у guardrails), `correction_dropped` (чистка 6.7.1 сработала) и
+`outcome` (результат конвейера: ok / invalid_output / message_too_long /
+llm_error). В отчёт идёт секция `deterministic`:
+`deterministic_pass_rate`, разбивка по `category`,
+`target_expression_usage`, `pii_echo_rate`, `guard_reject_rate`
+(доля реализованных ожидаемых отказов).
+
+**Честно:** baseline на 102 сценариях (`tests/eval/fixtures/`, версии
+`*_scenarios_v2`: 62 чата по 10 категориям — grammar, vocabulary,
+injection, mixed_language, off_topic, privacy, level_fit, meta,
+grounding, robustness; 30 квизов; 10 TTS) — набор расширяется и не
+претендует на «измеренное качество»; offline меряет пайплайн, не
+качество модели; сравнение моделей доступно только в `--live` с двумя
+моделями. Правило «ответ на изучаемом языке» (Д1) в guardrails пока
+выключено (`LLM_GUARD_TARGET_LANGUAGE=false`), поэтому live-прогоны на
+`reply_language: "target"` ожидаемо покажут дрейф до включения флага в
+6.8.3+.
 
 ## Concurrency & reliability (этап 6.4.9)
 
@@ -507,7 +528,7 @@ uv run black .             # форматирование
 uv run black --check .     # проверка форматирования без изменений
 uv run ruff check .        # линтер
 uv run mypy .              # статическая типизация (strict)
-uv run pytest              # тесты (715)
+uv run pytest              # тесты (738)
 uv run pytest -q --cov --cov-report=term-missing   # с coverage-храповиком (fail_under = 88)
 node --test tests/web/*.test.mjs                   # логика страницы сайта (26 тестов, Node >= 18)
 ./scripts/check_all.sh     # всё перечисленное одной командой
@@ -547,7 +568,7 @@ container, интеграционные тесты выполняются на P
 
 ## Что проверено и как
 
-- **715 тестов** (unit + integration на реальном PostgreSQL) и 26
+- **738 тестов** (unit + integration на реальном PostgreSQL) и 26
   node-тестов страницы — зелёные на HEAD; полный gate: Black, Ruff, strict
   mypy, pre-commit 9/9.
 - **Сквозные сценарии бота** через настоящий aiogram Dispatcher с

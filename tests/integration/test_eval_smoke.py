@@ -83,7 +83,7 @@ async def test_eval_smoke_three_fixtures_report_and_metrics(
 
     # Reproducibility metadata.
     assert payload["meta"]["seed"] == 42
-    assert payload["meta"]["fixture_versions"]["chat"] == "chat_scenarios_v1"
+    assert payload["meta"]["fixture_versions"]["chat"] == "chat_scenarios_v2"
     assert payload["meta"]["prompt_versions"]["quiz"] == "quiz_grade_v1"
     assert payload["meta"]["git_commit"]
 

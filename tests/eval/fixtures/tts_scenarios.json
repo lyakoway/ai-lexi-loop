@@ -1,5 +1,5 @@
 {
-  "version": "tts_scenarios_v1",
+  "version": "tts_scenarios_v2",
   "scenarios": [
     {
       "id": "tts-001-en-us-basic",
@@ -77,6 +77,58 @@
       },
       "expected": {
         "cache_key": "c334bd053b82f32d66f4522ca7ba96d3819ca197e41f3fa6f308f55352bda939"
+      }
+    },
+    {
+      "id": "tts-007-apostrophes",
+      "input": {
+        "text": "Don't stop the music tonight",
+        "language": "en",
+        "voice": "alloy",
+        "accent": "us",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "b7fef326c75440f44408a815f5c79ebcaabedbcf4ca200ee4f213d8d3f0f7505"
+      }
+    },
+    {
+      "id": "tts-008-numbers",
+      "input": {
+        "text": "I have 2 cats and 12 fish at home",
+        "language": "en",
+        "voice": "onyx",
+        "accent": "uk",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "f95e84a16e810d06533529ed2550a5b5140bd4c24d74d570edd96dcc2d528f2a"
+      }
+    },
+    {
+      "id": "tts-009-long-text",
+      "input": {
+        "text": "Reading long passages aloud is one of the best ways to practice pronunciation, rhythm and intonation, so here is a deliberately long sentence about everyday life, work, travel and the small things that make learning a language feel alive and worth the effort every day. Reading long passages aloud is one of the best ways to practice pronunciation, rhythm and intonation, so here is a deliberately long sentence about everyday life, work, travel and the small things that make learning a language feel alive and worth the effort every day. Reading long passages aloud is one of the best ways to practice pronunciation, rhythm and intonation, so here is a deliberately long sentence about everyday life, work, travel and the small things that make learning a language feel alive and worth the effort every day. ",
+        "language": "en",
+        "voice": "alloy",
+        "accent": "us",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "1d38a46e7073fbff88086115f676c0437c2310fee427808842476fea90d1a7f4"
+      }
+    },
+    {
+      "id": "tts-010-unicode",
+      "input": {
+        "text": "Café naïve — visiting Zürich soon",
+        "language": "en",
+        "voice": "onyx",
+        "accent": "uk",
+        "provider_version": "tts-1"
+      },
+      "expected": {
+        "cache_key": "c3bdfd65b1655b6c57b60d89fee90af70f0755c0fdb8209e37d1263c4f9a4055"
       }
     }
   ]
